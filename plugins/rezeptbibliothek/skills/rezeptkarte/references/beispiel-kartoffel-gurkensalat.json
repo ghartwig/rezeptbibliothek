@@ -1,0 +1,44 @@
+{
+  "titel": "Kartoffel-Gurkensalat",
+  "titel_deckblatt": ["Kartoffel-", "Gurkensalat"],
+  "untertitel": "mit Dill, Petersilie & Senf-Honig-Dressing",
+  "kategorie": "Salate",
+  "tags": ["vegetarisch", "Kartoffel", "Gurke", "Kräuter"],
+  "portionen": { "anzahl": "4", "einheit": "Portionen" },
+  "zeit": { "wert": "ca. 40 Min", "label": "gesamt" },
+  "niveau": "einfach",
+  "ernaehrung": "vegetarisch",
+  "zutaten": [
+    { "gruppe": "Salat", "liste": [
+      ["800 g", "festkochende Kartoffeln"],
+      ["1", "Salatgurke"],
+      ["1", "kleine rote Zwiebel"],
+      ["2 EL", "Dill, gehackt"],
+      ["2 EL", "Petersilie, gehackt"]
+    ]},
+    { "gruppe": "Dressing", "liste": [
+      ["3 EL", "Weißweinessig"],
+      ["4 EL", "Olivenöl"],
+      ["1 TL", "Senf"],
+      ["1 TL", "Honig"],
+      ["", "Salz & Pfeffer"]
+    ]}
+  ],
+  "zubereitung": [
+    { "schritte": [
+      ["Kartoffeln", "mit Schale gar kochen, pellen und in Scheiben schneiden."],
+      ["Gurke", "in dünne Scheiben hobeln."],
+      ["Zwiebel", "in feine Ringe schneiden."],
+      ["Dressing:", "Essig, Senf, Honig und Öl verrühren, mit Salz und Pfeffer würzen."],
+      ["Mischen:", "Kartoffeln, Gurke, Zwiebel und Kräuter mit dem Dressing vermengen."]
+    ]}
+  ],
+  "tipp": "Gurke leicht salzen, 10 Min. ziehen lassen und ausdrücken – so wird der Salat nicht wässrig.",
+  "foto": {
+    "datei": "bilder/kartoffel-gurkensalat-pixabay.jpg",
+    "position": "38% 50%",
+    "nachweis": "Sinawa / Pixabay",
+    "quelle": "https://pixabay.com/de/photos/kartoffelsalat-essen-nahrung-4836552/"
+  },
+  "annahmen": ["800 g Kartoffeln und 4 Portionen (im Original abgeschnitten)", "Gesamtzeit geschätzt"]
+}

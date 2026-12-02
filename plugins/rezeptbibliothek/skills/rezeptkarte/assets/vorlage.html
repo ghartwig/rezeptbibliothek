@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{TITEL}} – Rezeptkarte A5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..600&family=Figtree:wght@400;500;600;700;800&display=block" rel="stylesheet">
+<style>
+  /* ---------- Design-Tokens ---------- */
+  :root {
+    --ink: #24211d;
+    --muted: #756d62;
+    --line: #e2dbcf;
+    --paper: #ffffff;
+    --cream: #faf6ee;
+    /* Kategorie-Farbe ({{KATEGORIE}}) */
+    --accent: {{ACCENT}};
+    --accent-ink: {{ACCENT_INK}};
+    --accent-soft: {{ACCENT_SOFT}};
+  }
+
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--paper); }
+  body {
+    font-family: "Figtree", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ---------- Bogen: A4 quer, zwei A5-Hälften ---------- */
+  .sheet {
+    position: relative;
+    width: 297mm; height: 210mm;
+    display: flex;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  .half {
+    position: relative;
+    width: 148.5mm; height: 210mm;
+    padding: 8mm;
+  }
+  .fold {
+    position: absolute; left: 148.5mm; width: 0;
+    border-left: 0.25mm solid #b9b2a6;
+    height: 4mm;
+  }
+  .fold.top { top: 2mm; }
+  .fold.bottom { bottom: 2mm; }
+
+  svg.i {
+    width: 1em; height: 1em;
+    fill: none; stroke: currentColor; stroke-width: 1.7;
+    stroke-linecap: round; stroke-linejoin: round;
+    flex: none;
+  }
+
+  /* ---------- Deckblatt ----------
+     Foto-Regel (SKILL.md, <foto>): eigenes Foto, sonst das Foto aus der Quelle, sonst recherchiert oder
+     KI-generiert, zuletzt der Platzhalter „Foto folgt“.
+     Der Nachweis (foto.nachweis) steht klein in der Fußzeile der Rezeptseite.
+     Oben links liegen die Schilder: Kategorie und die Tags aus dem JSON. */
+  .cover { height: 100%; position: relative; }
+  .cover .photo {
+    position: absolute; inset: 0 0 auto 0;
+    height: 158mm;
+    overflow: hidden;
+    border-radius: 1.5mm;
+  }
+  .cover .photo img {
+    width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 50%;
+    display: block;
+  }
+  /* Platzhalter, solange kein Foto da ist */
+  .cover .photo.leer {
+    background: var(--accent-soft);
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Fraunces", Georgia, serif; font-style: italic;
+    font-size: 14pt; color: var(--accent);
+  }
+  /* Schilder oben links auf dem Foto: zuerst die Kategorie, daneben die Tags aus dem JSON */
+  .cover .schilder {
+    position: absolute; top: 6mm; left: 6mm; right: 6mm;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 1.6mm;
+  }
+  .cover .pill {
+    background: var(--accent); color: #fff;
+    font-weight: 700; font-size: 7.5pt; letter-spacing: .18em;
+    text-transform: uppercase;
+    padding: 1.6mm 3.2mm 1.5mm 3.4mm;
+    border-radius: 10mm;
+  }
+  .cover .schild {
+    background: rgba(255, 255, 255, .9); color: var(--accent-ink);
+    font-weight: 600; font-size: 6.6pt; letter-spacing: .02em;
+    padding: 1.2mm 2.5mm 1.1mm;
+    border-radius: 10mm;
+    /* kein box-shadow: Chrome druckt weiche Schatten als graue Rechtecke ins PDF */
+    border: .25mm solid rgba(0, 0, 0, .1);
+  }
+  .cover .label {
+    position: absolute; left: 0; bottom: 0;
+    width: 97mm;
+    background: var(--paper);
+    padding: 6.5mm 7mm 0 0;
+    border-top-right-radius: 1.5mm;
+  }
+  .cover .label::before {
+    content: ""; display: block;
+    width: 14mm; height: 1.1mm; background: var(--accent);
+    margin-bottom: 4.5mm;
+  }
+  .cover h1 {
+    font-family: "Fraunces", Georgia, serif;
+    font-variation-settings: "opsz" 144, "SOFT" 50;
+    font-weight: 620;
+    font-size: 35pt; line-height: .98;
+    letter-spacing: -.012em;
+  }
+  .cover .sub {
+    font-family: "Fraunces", Georgia, serif;
+    font-style: italic; font-weight: 400;
+    font-size: 11.5pt; color: var(--muted);
+    margin-top: 3mm;
+  }
+  .meta {
+    display: flex; gap: 5mm; flex-wrap: wrap;
+    margin-top: 4.5mm;
+    font-size: 8.5pt; font-weight: 600; color: var(--accent-ink);
+  }
+  .meta span { display: inline-flex; align-items: center; gap: 1.5mm; }
+  .meta svg.i { font-size: 10.5pt; }
+
+  /* ---------- Rezeptseite ---------- */
+  .recipe { height: 100%; display: flex; flex-direction: column; }
+  .r-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 4mm;
+    padding-bottom: 3mm;
+  }
+  .kicker {
+    font-size: 7.5pt; font-weight: 700; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--accent);
+    white-space: nowrap;
+  }
+  .r-head h2 {
+    font-family: "Fraunces", Georgia, serif;
+    font-variation-settings: "opsz" 72, "SOFT" 50;
+    font-weight: 620; font-size: 19pt; letter-spacing: -.01em;
+    line-height: 1.05;
+  }
+
+  /* Statusleiste */
+  .status {
+    display: grid;
+    grid-template-columns: {{STATUS_SPALTEN}};
+    border: 0.3mm solid var(--line);
+    border-radius: 1.8mm;
+    overflow: hidden;
+    margin-bottom: 5mm;
+  }
+  .st {
+    display: flex; align-items: center; gap: 2.2mm;
+    padding: 2.4mm 3mm;
+    border-left: 0.3mm solid var(--line);
+  }
+  .st:first-child { border-left: 0; }
+  .st svg.i { font-size: 13pt; color: var(--accent); }
+  .st b { display: block; font-size: 10.5pt; font-weight: 700; line-height: 1.1; }
+  .st small { display: block; font-size: 6.8pt; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; font-weight: 600; margin-top: .4mm; }
+  .st.main { background: var(--accent); color: #fff; }
+  .st.main svg.i { color: #fff; }
+  .st.main b { font-family: "Fraunces", Georgia, serif; font-size: 17pt; font-weight: 650; line-height: 1; }
+  .st.main small { color: rgba(255,255,255,.85); }
+  .st b, .st small { white-space: nowrap; }
+  /* Fünf Felder: etwas enger setzen, damit nichts umbricht */
+  .status.viele .st { padding: 2.3mm 2.2mm; gap: 1.6mm; }
+  .status.viele .st b { font-size: 9.6pt; }
+  .status.viele .st svg.i { font-size: 11.5pt; }
+  .status.viele .st.main b { font-size: 16pt; }
+
+  /* Einpassen: --sp staucht die Abstände der Zubereitung, --s ihre Schrift, --si die Zutaten
+     (1 = Normalgröße). Das Skript unten verkleinert nur so weit, dass alles auf die Seite passt. */
+  .recipe { --sp: 1; --s: 1; --si: 1; --ingr-w: 47mm; }
+  .recipe.compact { --ingr-w: 41mm; }
+  .cols {
+    flex: 1;
+    display: grid;
+    grid-template-columns: var(--ingr-w) 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 5.5mm;
+    min-height: 0;
+  }
+  h3 {
+    font-family: "Fraunces", Georgia, serif;
+    font-variation-settings: "opsz" 48, "SOFT" 50;
+    font-weight: 620; font-size: 14pt;
+    margin-bottom: 2.5mm;
+  }
+
+  /* Zutaten */
+  .ingr {
+    background: var(--accent-soft);
+    border-radius: 1.6mm;
+    padding: 4mm 3.4mm 3mm;
+    display: flex; flex-direction: column;
+    min-height: 0;
+  }
+  .ingr h4 {
+    font-size: 6.8pt; font-weight: 700; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--accent);
+    margin: calc(2.4mm * var(--si)) 0 calc(.8mm * var(--si));
+  }
+  .ingr h4:first-of-type { margin-top: 0; }
+  .ingr ul { list-style: none; }
+  .ingr li {
+    display: grid; grid-template-columns: calc(11mm * var(--si)) 1fr; column-gap: 1mm;
+    font-size: calc(9.4pt * var(--si)); line-height: 1.25;
+    padding: calc(.95mm * var(--si)) 0;
+    border-bottom: 0.2mm solid color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .ingr li:last-child { border-bottom: 0; }
+  .ingr .amt { font-weight: 700; color: var(--accent-ink); white-space: nowrap; }
+  /* Notizen füllen nur den Platz, der unter den Zutaten übrig bleibt */
+  .notes { flex: 1 1 0; min-height: 0; overflow: hidden; margin-top: 3mm; }
+  .notes .ln { height: 6.2mm; border-bottom: 0.25mm dotted color-mix(in srgb, var(--accent) 55%, white); }
+
+  /* Zubereitung */
+  .steps { min-height: 0; }
+  .steps ol { list-style: none; }
+  .steps li {
+    display: grid; grid-template-columns: calc(8mm * var(--s)) 1fr;
+    font-size: calc(11pt * var(--s)); line-height: 1.4;
+    padding: calc(2.8mm * var(--sp)) 0;
+    border-bottom: 0.25mm solid var(--line);
+  }
+  .steps li:last-child { border-bottom: 0; }
+  .steps .n {
+    font-family: "Fraunces", Georgia, serif;
+    font-variation-settings: "opsz" 144;
+    font-weight: 600; font-size: calc(19pt * var(--s)); line-height: 1;
+    color: var(--accent);
+    margin-top: -.8mm;
+  }
+  .steps li b { font-weight: 700; }
+  /* Abschnitte für lange Rezepte (z. B. Vorbereiten / Backen) */
+  .steps .phase {
+    display: block;
+    font-size: 6.8pt; font-weight: 700; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--accent);
+    padding: calc(2.6mm * var(--sp)) 0 0;
+    border-bottom: 0;
+  }
+  .steps .phase:first-child { padding-top: 0; }
+  .tip {
+    margin-top: calc(4mm * var(--sp));
+    background: var(--cream);
+    border-left: 1mm solid var(--accent);
+    border-radius: 0 1.5mm 1.5mm 0;
+    padding: calc(3.2mm * var(--sp)) 3.8mm;
+    font-size: calc(10pt * var(--s)); line-height: 1.4;
+  }
+  .tip strong {
+    display: block;
+    font-size: 7pt; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: .8mm;
+  }
+
+  .r-foot {
+    display: flex; justify-content: space-between; gap: 4mm;
+    font-size: 6.2pt; color: var(--muted);
+    padding-top: 3mm;
+  }
+
+  /* ======================================================================
+     Bildschirm: zwei Ansichten, umschaltbar über die Leiste oben.
+     - „Rezept“ (Standard, body.ansicht-rezept): Web-Ansicht .web, passt sich der Breite an, mit Dunkelmodus.
+       Der Bogen bleibt dabei unsichtbar ausgelegt (außerhalb des Bildes, visibility: hidden), damit die
+       Einpassung unten ihn messen kann – render.py liest sie aus, bevor es das PDF druckt.
+     - „PDF-Karte“ (body.ansicht-pdf, Adresse mit #pdf): der Bogen, auf die Breite verkleinert, dazu
+       „Drucken“ und „Teilen“.
+     Im Druck und im PDF erscheinen nur der Bogen, nie Leiste oder Web-Ansicht.
+     ====================================================================== */
+  :root {
+    --w-bg: #fbf9f5; --w-flaeche: #ffffff; --w-tinte: #24211d; --w-grau: #6c6459; --w-linie: #e4ddd1;
+    --w-akzent-text: var(--accent-ink); --w-akzent-flaeche: var(--accent-soft);
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --w-bg: #171512; --w-flaeche: #221f1b; --w-tinte: #f0ebe3; --w-grau: #aaa093; --w-linie: #3a352e;
+      --w-akzent-text: color-mix(in srgb, var(--accent) 50%, #ffffff);
+      --w-akzent-flaeche: color-mix(in srgb, var(--accent) 20%, #221f1b);
+    }
+  }
+  @media screen {
+    :root[data-theme="dark"] {
+      --w-bg: #171512; --w-flaeche: #221f1b; --w-tinte: #f0ebe3; --w-grau: #aaa093; --w-linie: #3a352e;
+      --w-akzent-text: color-mix(in srgb, var(--accent) 50%, #ffffff);
+      --w-akzent-flaeche: color-mix(in srgb, var(--accent) 20%, #221f1b);
+    }
+    html, body { background: var(--w-bg); }
+    body { -webkit-text-size-adjust: 100%; }
+    body.ansicht-pdf, html:has(body.ansicht-pdf) { background: #d9d4cb; }
+    body.ansicht-pdf { padding-bottom: 12mm; }
+    .bogen-rahmen { margin: 0 auto; }
+    body.ansicht-pdf .bogen-rahmen { padding-top: 16px; box-sizing: content-box; }
+    body.ansicht-pdf .sheet { transform-origin: top left; box-shadow: 0 2mm 8mm rgba(0,0,0,.18); }
+    body.ansicht-rezept .bogen-rahmen {
+      position: absolute; left: -30000px; top: 0;
+      visibility: hidden; pointer-events: none;
+    }
+    body.ansicht-pdf .web { display: none; }
+  }
+
+  /* ---------- Leiste oben (nur Bildschirm) ----------
+     Nur in der HTML-Datei aus baue_karte.py; die Bibliothek baut ihre Kartenansicht selbst und nutzt diese Leiste nicht. */
+  .leiste-karte {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+    padding-bottom: 10px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: color-mix(in srgb, var(--w-bg) 94%, transparent);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--w-linie);
+    font-family: "Figtree", system-ui, sans-serif; color: var(--w-tinte);
+  }
+  .k-knopf {
+    display: inline-flex; align-items: center; gap: 6px;
+    font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2;
+    color: var(--w-tinte); background: var(--w-flaeche);
+    border: 1px solid var(--w-linie); border-radius: 999px;
+    padding: 7px 14px; text-decoration: none; cursor: pointer; white-space: nowrap;
+  }
+  .k-knopf:hover { border-color: var(--w-grau); }
+  .k-knopf:disabled { opacity: .5; cursor: default; }
+  .umschalter {
+    display: inline-flex; padding: 3px; gap: 2px;
+    background: var(--w-flaeche); border: 1px solid var(--w-linie); border-radius: 999px;
+  }
+  .umschalter button {
+    font: inherit; font-size: 14px; font-weight: 600; line-height: 1.2;
+    color: var(--w-grau); background: none; border: 0; border-radius: 999px;
+    padding: 6px 13px; cursor: pointer; white-space: nowrap;
+  }
+  .umschalter button[aria-pressed="true"] { background: var(--w-tinte); color: var(--w-bg); }
+  .pdf-aktionen { display: none; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  body.ansicht-pdf .pdf-aktionen { display: inline-flex; }
+  .karten-hinweis { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--w-grau); }
+  .karten-hinweis:empty { display: none; }
+  .leiste-karte :focus-visible { outline: 2px solid var(--w-tinte); outline-offset: 2px; }
+  @media (max-width: 420px) { .lang { display: none; } }
+
+  /* ---------- Web-Ansicht „Rezept“ ----------
+     Dieselben Daten wie auf dem Bogen; die Bausteine (.st, .amt, .n, .phase, .tip, .schild) kommen aus
+     baue_karte.py und werden hier unter .web neu gestaltet. */
+  .web {
+    max-width: 1000px; margin: 0 auto;
+    padding-top: 16px;
+    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    color: var(--w-tinte); font-size: 17px; line-height: 1.5;
+  }
+  .w-foto {
+    position: relative; overflow: hidden;
+    aspect-ratio: 16 / 10; max-height: 62vh; width: 100%;
+    border-radius: 12px; background: var(--w-akzent-flaeche);
+  }
+  .w-foto .photo { position: absolute; inset: 0; }
+  .w-foto .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .w-foto .photo.leer {
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Fraunces", Georgia, serif; font-style: italic; font-size: 20px; color: var(--w-akzent-text);
+  }
+  .w-schilder { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .w-pill {
+    background: var(--accent); color: #fff; border-radius: 999px; padding: 4px 11px;
+    font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  }
+  .w-schilder .schild {
+    background: rgba(255, 255, 255, .92); color: #24211d; border-radius: 999px; padding: 3px 10px;
+    font-size: 12px; font-weight: 600; border: 1px solid rgba(0, 0, 0, .08);
+  }
+  .w-kopf { margin: 20px 0 16px; }
+  .w-kopf h1 {
+    font-family: "Fraunces", Georgia, serif;
+    font-variation-settings: "opsz" 144, "SOFT" 50;
+    font-weight: 620; font-size: clamp(30px, 7vw, 48px); line-height: 1.02; letter-spacing: -.012em;
+    text-wrap: balance; overflow-wrap: anywhere;
+  }
+  .w-kopf .sub {
+    font-family: "Fraunces", Georgia, serif; font-style: italic;
+    font-size: 18px; line-height: 1.35; color: var(--w-grau); margin-top: 8px;
+  }
+  .w-status { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  .web .st, .web .st:first-child {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 13px; border: 1px solid var(--w-linie); border-radius: 10px; background: var(--w-flaeche);
+  }
+  .web .st svg.i { font-size: 20px; color: var(--w-akzent-text); }
+  .web .st b { font-size: 16px; line-height: 1.15; }
+  .web .st small { font-size: 11px; color: var(--w-grau); margin-top: 1px; }
+  .web .st.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .web .st.main svg.i { color: #fff; }
+  .web .st.main b { font-size: 22px; }
+  .web .st.main small { color: rgba(255, 255, 255, .85); }
+  .w-spalten { display: grid; gap: 28px; }
+  @media (min-width: 760px) {
+    .w-spalten { grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); align-items: start; }
+    .w-zutaten { position: sticky; top: 76px; }
+  }
+  .web h2 {
+    font-family: "Fraunces", Georgia, serif; font-variation-settings: "opsz" 48, "SOFT" 50;
+    font-weight: 620; font-size: 24px; line-height: 1.15; margin-bottom: 10px;
+  }
+  .w-zutaten { background: var(--w-akzent-flaeche); border-radius: 12px; padding: 16px 16px 8px; }
+  .w-zutaten h4 {
+    font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--w-akzent-text); margin: 14px 0 2px;
+  }
+  .w-zutaten h4:first-of-type { margin-top: 0; }
+  .w-zutaten ul { list-style: none; }
+  .w-zutaten li {
+    display: grid; grid-template-columns: 5.4em minmax(0, 1fr); gap: 8px;
+    font-size: 16px; line-height: 1.35; padding: 8px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .w-zutaten li:last-child { border-bottom: 0; }
+  .w-zutaten .amt { font-weight: 700; color: var(--w-akzent-text); overflow-wrap: anywhere; }
+  .w-zubereitung ol { list-style: none; }
+  .w-zubereitung li {
+    display: grid; grid-template-columns: 2.1em minmax(0, 1fr); gap: 6px;
+    font-size: 17px; line-height: 1.5; padding: 12px 0; border-bottom: 1px solid var(--w-linie);
+  }
+  .w-zubereitung li:last-child { border-bottom: 0; }
+  .w-zubereitung .n {
+    font-family: "Fraunces", Georgia, serif; font-variation-settings: "opsz" 144;
+    font-weight: 600; font-size: 26px; line-height: 1; color: var(--w-akzent-text);
+  }
+  .w-zubereitung li.phase {
+    display: block; padding: 18px 0 2px; border-bottom: 0;
+    font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--w-akzent-text);
+  }
+  .w-zubereitung li.phase:first-child { padding-top: 0; }
+  .web .tip {
+    margin-top: 18px; padding: 12px 16px; font-size: 16px; line-height: 1.5;
+    background: var(--w-flaeche); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0;
+  }
+  .web .tip strong { font-size: 11px; color: var(--w-akzent-text); margin-bottom: 2px; }
+  .w-fuss {
+    margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--w-linie);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px;
+    font-size: 13px; color: var(--w-grau);
+  }
+
+  @media print {
+    .leiste-karte, .web { display: none !important; }
+    html, body { background: var(--paper) !important; padding: 0 !important; }
+    .bogen-rahmen {
+      position: static !important; visibility: visible !important;
+      width: auto !important; height: auto !important; padding: 0 !important; margin: 0 !important;
+    }
+    .sheet { transform: none !important; box-shadow: none !important; margin: 0 !important; }
+  }
+</style>
+</head>
+<body class="ansicht-rezept">
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-6.2 6.2-6.2s6.2 2.7 6.2 6.2"/><circle cx="17.2" cy="8.8" r="2.7"/><path d="M16.4 14c2.8.3 4.8 2.7 4.8 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5.5 18.5C4 10 9.5 4.5 19.5 4.5c.6 9.6-4.6 15.6-14 14z"/><path d="M5.5 18.5 13 11"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11"/><path d="M8 3c0 5 8 5.5 8 9s-8 4-8 9M16 3c0 5-8 5.5-8 9s8 4 8 9"/></symbol>
+</svg>
+
+<nav class="leiste-karte" aria-label="Karte">
+  <a class="k-knopf" data-ziel="bibliothek" href="../Rezeptbibliothek.html">← <span class="lang">Zur </span>Bibliothek</a>
+  <div class="umschalter" role="group" aria-label="Ansicht">
+    <button type="button" data-ansicht="rezept" aria-pressed="true">Rezept</button>
+    <button type="button" data-ansicht="pdf" aria-pressed="false">PDF-Karte</button>
+  </div>
+  <span class="pdf-aktionen">
+    <a class="k-knopf" data-ziel="pdf" href="{{PDF_DATEI}}" target="_blank" rel="noopener" title="Öffnet das PDF der Karte zum Drucken: A4 quer, 100 %">⎙ Drucken</a>
+    <button type="button" class="k-knopf" id="teilen" title="PDF verschicken, z. B. per WhatsApp oder Mail">↗ Teilen</button>
+  </span>
+  <p class="karten-hinweis" id="karten-hinweis" role="status" aria-live="polite"></p>
+</nav>
+
+<main class="web">
+  <div class="w-foto">
+{{FOTO_HTML}}
+    <div class="w-schilder">
+      <span class="w-pill">{{KATEGORIE}}</span>
+{{TAGS_HTML}}
+    </div>
+  </div>
+  <header class="w-kopf">
+    <h1>{{TITEL}}</h1>
+{{UNTERTITEL_HTML}}
+  </header>
+  <div class="w-status">
+{{STATUS_HTML}}
+  </div>
+  <div class="w-spalten">
+    <section class="w-zutaten">
+      <h2>Zutaten</h2>
+{{ZUTATEN_HTML}}
+    </section>
+    <section class="w-zubereitung">
+      <h2>Zubereitung</h2>
+      <ol>
+{{ZUBEREITUNG_HTML}}
+      </ol>
+{{TIPP_HTML}}
+    </section>
+  </div>
+  <footer class="w-fuss">
+    <span>Unsere Rezeptsammlung</span>
+    <span>{{NACHWEIS}}</span>
+  </footer>
+</main>
+
+<div class="bogen-rahmen">
+<div class="sheet">
+
+  <!-- ===== Linke Hälfte: Rezeptseite (Rückseite) ===== -->
+  <section class="half">
+    <div class="recipe">
+      <header class="r-head">
+        <h2>{{TITEL}}</h2>
+        <span class="kicker">{{KATEGORIE}}</span>
+      </header>
+
+      <div class="status{{STATUS_KLASSE}}">
+{{STATUS_HTML}}
+      </div>
+
+      <div class="cols">
+        <aside class="ingr">
+          <h3>Zutaten</h3>
+{{ZUTATEN_HTML}}
+{{NOTIZEN_HTML}}
+        </aside>
+
+        <main class="steps">
+          <h3>Zubereitung</h3>
+          <ol>
+{{ZUBEREITUNG_HTML}}
+          </ol>
+{{TIPP_HTML}}
+        </main>
+      </div>
+
+      <footer class="r-foot">
+        <span>Unsere Rezeptsammlung</span>
+        <span>{{NACHWEIS}}</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ===== Rechte Hälfte: Deckblatt (Vorderseite) ===== -->
+  <section class="half">
+    <div class="cover">
+{{FOTO_HTML}}
+      <div class="schilder">
+        <span class="pill">{{KATEGORIE}}</span>
+{{TAGS_HTML}}
+      </div>
+      <div class="label">
+        <h1>{{TITEL_DECKBLATT}}</h1>
+{{UNTERTITEL_HTML}}
+        <div class="meta">
+{{META_HTML}}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="fold top"></div>
+  <div class="fold bottom"></div>
+</div>
+</div>
+
+<script>
+/* Passt die Karte auf das Format ein.
+   Rezeptseite, in dieser Reihenfolge und nur so weit wie nötig:
+   1. Normalgröße, wenn alles passt.
+   2. Schmalere Zutatenspalte (compact).
+   3. Abstände zwischen den Schritten stauchen (bis SP_MIN).
+   4. Schrift schrittweise verkleinern, höchstens bis MIN (11 pt -> ca. 8 pt).
+   Die Zutaten bleiben höchstens eine Stufe größer als die Zubereitung.
+   Deckblatt: Titel verkleinern, bis die längste Zeile in das Etikett passt.
+   Das Ergebnis landet als JSON im data-fit-Attribut von body; render.sh liest es aus. */
+(async () => {
+  await document.fonts.ready;
+  const MIN = 0.74, SP_MIN = 0.4, STEP = 0.02;
+  const r = document.querySelector('.recipe');
+  const steps = r.querySelector('.steps');
+  const ingr = r.querySelector('.ingr');
+  const notes = r.querySelector('.notes');
+
+  const overflows = el => {
+    const box = el.getBoundingClientRect();
+    const padB = parseFloat(getComputedStyle(el).paddingBottom);
+    const last = notes && el === ingr ? notes.previousElementSibling : el.lastElementChild;
+    return last.getBoundingClientRect().bottom > box.bottom - padB + 0.5;
+  };
+  const shrink = (el, prop, start, min) => {
+    let s = start;
+    r.style.setProperty(prop, s);
+    while (overflows(el) && s > min) {
+      s = Math.max(min, +(s - STEP).toFixed(2));
+      r.style.setProperty(prop, s);
+    }
+    return s;
+  };
+
+  let sp = 1, s = 1;
+  if (overflows(steps)) r.classList.add('compact');
+  if (overflows(steps)) sp = shrink(steps, '--sp', 1, SP_MIN);
+  if (overflows(steps)) s = shrink(steps, '--s', 1, MIN);
+  const si = shrink(ingr, '--si', Math.min(1, +(s + 0.12).toFixed(2)), MIN);
+
+  // Notizfeld nur zeigen, wenn mindestens zwei Linien Platz haben
+  if (notes && notes.getBoundingClientRect().height < 20 * 3.78) notes.style.display = 'none';
+
+  // Titel auf der Rezeptseite: höchstens zwei Zeilen, notfalls kleiner (bis 14 pt)
+  const h2 = r.querySelector('.r-head h2');
+  let h2pt = 19;
+  while (h2.getBoundingClientRect().height > 2.3 * h2pt * 1.333 && h2pt > 14) {
+    h2pt -= 0.5; h2.style.fontSize = h2pt + 'pt';
+  }
+
+  // Deckblatt-Titel: längste Zeile muss ins Etikett passen, höchstens 3 Zeilen hoch
+  const h1 = document.querySelector('.cover h1');
+  let h1pt = 35;
+  const tooBig = () => h1.scrollWidth > h1.clientWidth + 0.5
+    || h1.getBoundingClientRect().height > 3.2 * h1pt * 1.333 * 0.98;
+  while (tooBig() && h1pt > 20) { h1pt -= 1; h1.style.fontSize = h1pt + 'pt'; }
+
+  const ok = !overflows(steps) && !overflows(ingr) && !tooBig();
+  document.body.dataset.fit = JSON.stringify({
+    layout: r.classList.contains('compact') ? 'kompakt' : 'normal',
+    abstaende: sp, zubereitung: s, zutaten: si,
+    titel_pt: h1pt, schriften: document.fonts.check('12pt Fraunces') && document.fonts.check('12pt Figtree'),
+    passt: ok
+  });
+})();
+</script>
+<script>
+/* Leiste oben: Ansicht „Rezept“ (Standard) oder „PDF-Karte“ (#pdf), dazu Drucken und Teilen.
+   - Die PDF-Karte zeigt den Bogen, verkleinert auf die Breite – erst nachdem die Einpassung oben fertig ist
+     (data-fit), damit sie ungestört misst.
+   - Drucken: lokal (Mac) öffnet der Link das PDF in einem neuen Tab, dort drucken (A4 quer, 100 %).
+     Im Artefakt (claude.ai) gehen weder neue Tabs mit Dateien noch window.print(); dort übergibt die
+     Funktion „downloads“ das PDF: in der Claude-App auf iPhone/iPad öffnet sich das Teilen-Menü
+     (Drucken, WhatsApp, Mail …), im Browser wird es heruntergeladen.
+   - Teilen: über das Teilen-Menü des Geräts (Web Share), wenn der Browser das hier erlaubt; sonst im
+     Artefakt wie Drucken, lokal öffnet sich das PDF im neuen Tab.
+   Beim Rendern des PDFs (render.py) passiert hier nichts, was den Bogen verändert. */
+(function () {
+  var body = document.body;
+  var knoepfe = Array.prototype.slice.call(document.querySelectorAll('[data-ansicht]'));
+  var rahmen = document.querySelector('.bogen-rahmen');
+  var bogen = document.querySelector('.sheet');
+  var pdfLink = document.querySelector('a[data-ziel="pdf"]');
+  var teilen = document.getElementById('teilen');
+  var hinweis = document.getElementById('karten-hinweis');
+  if (!rahmen || !bogen || !pdfLink) return;
+  var imArtefakt = !!(window.claude && typeof window.claude.use === 'function');
+  var downloads = imArtefakt ? window.claude.use('downloads') : null;
+  var eingepasst = false, pdfDatei = null, pdfLaedt = null, uhr = null;
+
+  function titel() {
+    return document.title.replace(/ – Rezeptkarte A5$/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Rezeptkarte';
+  }
+  function dateiname() { return titel() + ' – Rezeptkarte.pdf'; }
+  function melde(text, bleibt) {
+    hinweis.textContent = text || '';
+    clearTimeout(uhr);
+    if (text && !bleibt) uhr = setTimeout(function () { hinweis.textContent = ''; }, 6000);
+  }
+
+  function skaliere() {
+    if (!eingepasst || !body.classList.contains('ansicht-pdf')) {
+      bogen.style.transform = ''; rahmen.style.width = ''; rahmen.style.height = '';
+      return;
+    }
+    var breite = bogen.offsetWidth, hoehe = bogen.offsetHeight;
+    var platz = document.documentElement.clientWidth - 16;
+    var s = Math.min(1, platz / breite);
+    bogen.style.transform = s < 1 ? 'scale(' + s + ')' : '';
+    rahmen.style.width = Math.floor(breite * s) + 'px';
+    rahmen.style.height = Math.ceil(hoehe * s) + 'px';
+  }
+
+  /* PDF vorab laden, damit „Teilen“ direkt im Klick das Teilen-Menü öffnen kann (Browser verlangen das). */
+  function ladePdf() {
+    if (!pdfLaedt) {
+      pdfLaedt = fetch(pdfLink.getAttribute('href')).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      }).then(function (blob) {
+        pdfDatei = new File([blob], dateiname(), { type: 'application/pdf' });
+        return pdfDatei;
+      });
+      pdfLaedt.catch(function () { pdfLaedt = null; });
+    }
+    return pdfLaedt;
+  }
+
+  function setzeAnsicht(ansicht, merken) {
+    var pdf = ansicht === 'pdf';
+    body.classList.toggle('ansicht-pdf', pdf);
+    body.classList.toggle('ansicht-rezept', !pdf);
+    knoepfe.forEach(function (k) { k.setAttribute('aria-pressed', k.getAttribute('data-ansicht') === ansicht ? 'true' : 'false'); });
+    if (merken) {
+      try { history.replaceState(null, '', pdf ? '#pdf' : location.pathname + location.search); } catch (f) { /* egal */ }
+    }
+    melde('');
+    if (pdf) ladePdf().catch(function () {});
+    skaliere();
+    window.scrollTo(0, 0);
+  }
+
+  knoepfe.forEach(function (k) {
+    k.addEventListener('click', function () { setzeAnsicht(k.getAttribute('data-ansicht'), true); });
+  });
+  window.addEventListener('resize', skaliere);
+  window.addEventListener('hashchange', function () { setzeAnsicht(location.hash === '#pdf' ? 'pdf' : 'rezept', false); });
+
+  if (body.dataset.fit) { eingepasst = true; }
+  else {
+    new MutationObserver(function (_, beob) {
+      if (body.dataset.fit) { beob.disconnect(); eingepasst = true; skaliere(); }
+    }).observe(body, { attributes: true, attributeFilter: ['data-fit'] });
+    setTimeout(function () { if (!eingepasst) { eingepasst = true; skaliere(); } }, 6000);
+  }
+  if (location.hash === '#pdf') setzeAnsicht('pdf', false);
+
+  /* PDF übergeben (Artefakt): Teilen-Menü auf iPhone/iPad, Download im Browser. */
+  function sichern() {
+    melde('Wird vorbereitet …', true);
+    return Promise.all([downloads, pdfDatei || ladePdf()]).then(function (t) {
+      if (!t[0]) throw { code: 'unavailable' };
+      return t[0].save({ filename: dateiname(), data: t[1] });
+    }).then(function () { melde(''); }, function (f) {
+      var code = f && f.code;
+      if (code === 'declined') return melde('');
+      if (code === 'unavailable' || code === 'host_unavailable') return melde('Hier nicht möglich – in der Bibliothek beim Rezept „PDF“ öffnen.');
+      if (code === 'rate_limited') return melde('Gleich noch einmal versuchen.');
+      melde('Ging nicht – bitte noch einmal versuchen.');
+    });
+  }
+  function oeffnePdf(text) {
+    window.open(pdfLink.href, '_blank', 'noopener');
+    melde(text, true);
+  }
+
+  pdfLink.addEventListener('click', function (ev) {
+    if (!imArtefakt) return;          // lokal: PDF öffnet sich im neuen Tab
+    ev.preventDefault();
+    sichern();
+  });
+
+  teilen.addEventListener('click', function () {
+    var ersatz = function () {
+      if (imArtefakt) return sichern();
+      oeffnePdf('Das PDF ist im neuen Tab geöffnet. Von dort über „Teilen“ verschicken – oder im Druckmenü unten links „PDF“ → „Per Mail senden“.');
+    };
+    var teile = function (datei) {
+      if (!(navigator.canShare && navigator.share && navigator.canShare({ files: [datei] }))) return ersatz();
+      return navigator.share({ files: [datei], title: titel() }).catch(function (f) {
+        if (f && f.name === 'AbortError') return;   // im Menü abgebrochen
+        return ersatz();
+      });
+    };
+    if (pdfDatei) return teile(pdfDatei);       // direkt im Klick
+    melde('Wird vorbereitet …', true);
+    ladePdf().then(function (datei) { melde(''); return teile(datei); }, ersatz);
+  });
+})();
+</script>
+</body>
+</html>

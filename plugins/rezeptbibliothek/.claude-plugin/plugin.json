@@ -1,0 +1,8 @@
+{
+  "name": "rezeptbibliothek",
+  "version": "0.2.0",
+  "description": "A5-Rezeptkarten und eine eigene, private Rezeptbibliothek als Artefakt in Claude.",
+  "author": {
+    "name": "ghartwig"
+  }
+}

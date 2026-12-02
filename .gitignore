@@ -1,0 +1,10 @@
+# Nie ins Repo: Rezeptdaten, Karten, Fotos, PDFs, Arbeitsordner, Zugangsdaten
+*.pdf
+*.zip
+_Rezeptkarten/
+_Bibliothek/
+arbeit/
+.env
+__pycache__/
+*.pyc
+.DS_Store

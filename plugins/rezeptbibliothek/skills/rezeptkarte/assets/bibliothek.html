@@ -1,0 +1,2336 @@
+<title>Rezeptbibliothek</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- Erzeugt von scripts/baue_seite.py (Plugin rezeptbibliothek) – nicht von Hand bearbeiten. Stand: {{STAND}} -->
+<meta name="rezeptbibliothek-fassung" content="{{FASSUNG}}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..500&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+  /* Layout: Kopf mit Titel und Zählung, darunter Suche und Filterreihen,
+     dann ein Raster aus Kacheln – jede Kachel wie eine Hülle im Rezeptordner.
+     Kategoriefarben kommen je Kachel als --k aus baue_karte.py (KATEGORIEN).
+     Alle Karten kommen aus der Datenbank des Artefakts (Sammlung „karten“). Die Kachel öffnet die Kartenansicht
+     (#karte/<slug>) mit „Rezept | PDF-Karte“, Drucken und Teilen. Die Tags stehen als Schilder auf dem Kachelfoto,
+     ohne Foto zeigt die Kachel „Foto folgt“. „Anleitung“ öffnet #anleitung. */
+  :root {
+    --papier: #fbf9f5;
+    --flaeche: #ffffff;
+    --tinte: #24211d;
+    --grau: #6c6459;
+    --linie: #e4ddd1;
+    --leise: #f1ece3;
+    --auf-farbe: #ffffff;
+    --ok: #3f7a2c;
+    --fehler: #b3452c;
+    --kat-anteil: 100%;
+    --kat-misch: #000000;
+    --schatten: 0 1px 2px rgb(36 33 29 / .05), 0 8px 22px rgb(36 33 29 / .08);
+    --schrift-titel: "Fraunces", Georgia, "Times New Roman", serif;
+    --schrift-text: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --papier: #171512;
+      --flaeche: #221f1b;
+      --tinte: #f0ebe3;
+      --grau: #aaa093;
+      --linie: #3a352e;
+      --leise: #2b2722;
+      --kat-anteil: 52%;
+      --kat-misch: #ffffff;
+      --ok: #8cc472;
+      --fehler: #ef8a6f;
+      --schatten: 0 1px 2px rgb(0 0 0 / .35), 0 8px 22px rgb(0 0 0 / .3);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --papier: #171512;
+    --flaeche: #221f1b;
+    --tinte: #f0ebe3;
+    --grau: #aaa093;
+    --linie: #3a352e;
+    --leise: #2b2722;
+    --kat-anteil: 52%;
+    --kat-misch: #ffffff;
+    --ok: #8cc472;
+    --fehler: #ef8a6f;
+    --schatten: 0 1px 2px rgb(0 0 0 / .35), 0 8px 22px rgb(0 0 0 / .3);
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--papier);
+    color: var(--tinte);
+    font-family: var(--schrift-text);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+  .seite {
+    max-width: 1180px;
+    margin-inline: auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 56px;
+    display: grid;
+    gap: 22px;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--tinte); outline-offset: 2px; }
+
+  /* ---------- Titelbild (assets/titelbild.jpg, im Artefakt bilder/titelbild.jpg) ----------
+     Breites Banner über dem Kopf; links liegt freie Tischfläche, rechts Brot, Salat und Rezeptordner.
+     Auf dem Handy höher und nach rechts verschoben, damit die Gerichte im Bild bleiben. */
+  .titelbild {
+    margin: 0; overflow: hidden;
+    aspect-ratio: 3 / 1; border-radius: 12px;
+    background: var(--leise);
+  }
+  .titelbild img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 62% 58%; }
+  @media (max-width: 560px) {
+    .titelbild { aspect-ratio: 16 / 9; border-radius: 10px; }
+    .titelbild img { object-position: 74% 50%; }
+  }
+
+  /* ---------- Kopf ---------- */
+  .kopf { display: grid; gap: 4px; }
+  /* Knöpfe unter dem Titel: „Neues Rezept“ (nur im Artefakt mit Datenbank) und „Anleitung“ (immer) */
+  .kopf-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  a.zweit-knopf { display: inline-flex; align-items: center; text-decoration: none; }
+  .vorzeile {
+    margin: 0;
+    font-size: .78rem; font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--grau);
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--schrift-titel);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: clamp(2rem, 6vw, 3.2rem);
+    line-height: 1.05;
+    letter-spacing: -.01em;
+    text-wrap: balance;
+  }
+  .unterzeile { margin: 2px 0 0; color: var(--grau); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Suche und Filter ---------- */
+  .leiste { display: none; gap: 12px; }
+  .js .leiste { display: grid; }
+  .suchfeld {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--flaeche);
+    border: 1px solid var(--linie);
+    border-radius: 999px;
+    padding: 0 16px;
+    max-width: 560px;
+  }
+  .suchfeld svg { width: 18px; height: 18px; flex: none; color: var(--grau); }
+  .suchfeld input {
+    flex: 1; min-width: 0;
+    border: 0; outline: 0; background: transparent;
+    font: inherit; color: var(--tinte);
+    padding: 11px 0;
+  }
+  .suchfeld:focus-within { border-color: var(--tinte); }
+  .filter { display: flex; flex-wrap: wrap; gap: 8px; }
+  .filter-titel {
+    font-size: .72rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--grau); align-self: center; margin-right: 4px;
+  }
+  .chip {
+    --k: var(--tinte);
+    display: inline-flex; align-items: center; gap: 7px;
+    font: inherit; font-size: .9rem; font-weight: 500;
+    color: var(--tinte);
+    background: var(--flaeche);
+    border: 1px solid var(--linie);
+    border-radius: 999px;
+    padding: 5px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--grau); }
+  .chip .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--k); }
+  .chip .zahl { color: var(--grau); font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed="true"] { background: var(--k); border-color: var(--k); color: var(--auf-farbe); }
+  .chip[aria-pressed="true"] .zahl { color: var(--auf-farbe); opacity: .85; }
+  .chip[aria-pressed="true"] .punkt { background: var(--auf-farbe); }
+  .chip.alle[aria-pressed="true"] { --k: var(--tinte); color: var(--papier); }
+  .chip.alle[aria-pressed="true"] .zahl { color: var(--papier); }
+  .chip.tag { font-size: .84rem; padding: 4px 11px; }
+  .chip.tag[aria-pressed="true"] { --k: var(--tinte); color: var(--papier); }
+  .chip.tag[aria-pressed="true"] .zahl { color: var(--papier); }
+  /* Stufe 2: Tag-Reihe der gewählten Kategorie, leicht eingerückt unter den Kategorien */
+  .filter.tags { padding-left: 12px; border-left: 3px solid var(--linie); }
+  .hinweis { margin: 0; font-size: .84rem; color: var(--grau); }
+  .treffer { margin: 0; font-size: .88rem; color: var(--grau); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Kacheln ---------- */
+  .raster {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: 22px;
+  }
+  .kachel {
+    --kat-text: color-mix(in srgb, var(--k) var(--kat-anteil), var(--kat-misch));
+    position: relative;
+    display: flex; flex-direction: column;
+    background: var(--flaeche);
+    border: 1px solid var(--linie);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: box-shadow .15s ease, transform .15s ease;
+  }
+  .kachel:has(a.haupt):hover { box-shadow: var(--schatten); transform: translateY(-2px); }
+  .kachel:focus-within { outline: 2px solid var(--tinte); outline-offset: 2px; }
+  .kachel :focus-visible { outline: none; }
+  .bild {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    max-width: 100%;
+    background: var(--leise);
+    border-bottom: 3px solid var(--k);
+  }
+  .bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .art {
+    position: absolute; left: 10px; top: 10px;
+    font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    background: var(--flaeche); color: var(--tinte);
+    border-radius: 4px; padding: 3px 7px;
+    font-variant-numeric: tabular-nums;
+  }
+  .art.karte { background: var(--k); color: var(--auf-farbe); }
+  .art.mac { background: var(--tinte); color: var(--papier); }
+  /* Tags als kleine Schilder unten auf dem Foto (helle Schilder, auch im Dunkelmodus lesbar) */
+  .schilder {
+    position: absolute; left: 8px; right: 8px; bottom: 8px;
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-wrap: wrap; gap: 4px;
+  }
+  .schilder li {
+    font-size: .7rem; font-weight: 600; line-height: 1.5;
+    background: rgb(255 255 255 / .92); color: #24211d;
+    border-radius: 999px; padding: 0 8px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / .15);
+  }
+  .text { display: grid; gap: 6px; padding: 12px 14px 14px; align-content: start; flex: 1; }
+  .kat {
+    margin: 0;
+    font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--kat-text);
+  }
+  .kachel h2 {
+    margin: 0;
+    font-family: var(--schrift-titel);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: 1.16rem;
+    line-height: 1.2;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  a.haupt { text-decoration: none; }
+  a.haupt::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+  .notiz { margin: 0; font-size: .9rem; color: var(--grau); line-height: 1.4; }
+  .notiz.unter { font-family: var(--schrift-titel); font-style: italic; }
+  .quelle {
+    margin: 4px 0 0; padding-top: 8px;
+    border-top: 1px solid var(--linie);
+    font-size: .8rem; color: var(--grau);
+    font-variant-numeric: tabular-nums;
+  }
+  .links { margin: 0; font-size: .84rem; font-weight: 600; color: var(--grau); }
+  .links a { position: relative; z-index: 2; color: var(--kat-text); text-underline-offset: 2px; }
+  .leer { margin: 0; color: var(--grau); }
+  .leer button {
+    font: inherit; color: var(--tinte); background: none; border: 0; padding: 0;
+    text-decoration: underline; cursor: pointer;
+  }
+  .fuss { font-size: .82rem; color: var(--grau); border-top: 1px solid var(--linie); padding-top: 14px; }
+  .fuss p { margin: 0 0 4px; }
+  .fuss a { overflow-wrap: anywhere; }
+
+  @media (max-width: 560px) {
+    .seite { padding-block: 18px 40px; gap: 18px; }
+    .raster { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .text { padding: 10px 10px 12px; gap: 5px; }
+    .kachel h2 { font-size: 1rem; }
+    .notiz { font-size: .82rem; }
+    .schilder li:nth-child(n+4) { display: none; }
+    .filter { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .filter::-webkit-scrollbar { display: none; }
+  }
+
+  /* ---------- PDF-Ansicht (nur online, iPhone/iPad) ---------- */
+  .leser {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; flex-direction: column;
+    background: var(--papier);
+  }
+  .leser-kopf {
+    display: flex; align-items: center; gap: 10px;
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+    padding-bottom: 10px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    border-bottom: 1px solid var(--linie);
+    background: var(--flaeche);
+  }
+  .leser-kopf h2 {
+    flex: 1; min-width: 0; margin: 0;
+    font-family: var(--schrift-titel); font-weight: 600; font-size: 1.05rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .knopf {
+    font: inherit; font-size: .88rem; font-weight: 600;
+    color: var(--tinte); background: var(--flaeche);
+    border: 1px solid var(--linie); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .knopf.rund { width: 34px; padding: 6px 0; text-align: center; }
+  .leser-inhalt {
+    flex: 1; overflow: auto; -webkit-overflow-scrolling: touch;
+    display: grid; justify-items: center; align-content: start; gap: 14px;
+    padding-block: 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+  }
+  .leser-inhalt canvas { display: block; height: auto; max-width: none; background: #fff; box-shadow: var(--schatten); }
+  .leser-inhalt p { margin: 24px 0; color: var(--grau); text-align: center; max-width: 40ch; }
+  .leser-meldung { margin: 0; font-size: .82rem; color: var(--grau); }
+
+  /* ---------- „Neues Rezept“ (nur im Artefakt) ----------
+     „Mit Claude erstellen“ (Fähigkeit sample) oder „Karte anlegen“ (Rezept-JSON aus dem Chat). Fotos und PDFs
+     landen im Speicher des Artefakts (assets), die Karte in der Datenbank (db, Sammlung „karten“). */
+  .neu-knopf {
+    justify-self: start;
+    display: inline-flex; align-items: center; gap: 8px;
+    font: inherit; font-size: .92rem; font-weight: 600;
+    color: var(--papier); background: var(--tinte);
+    border: 1px solid var(--tinte); border-radius: 999px;
+    padding: 8px 16px; cursor: pointer;
+  }
+  .neu-knopf:disabled { opacity: .45; cursor: default; }
+  .eingang-inhalt {
+    flex: 1; overflow: auto; -webkit-overflow-scrolling: touch;
+    padding-top: 18px;
+    padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .eingang-formular { max-width: 640px; margin-inline: auto; display: grid; gap: 18px; }
+  .eingang-einleitung { margin: 0; color: var(--grau); font-size: .92rem; }
+  .feld { display: grid; gap: 6px; }
+  .feld-titel { font-size: .74rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--grau); }
+  .optional { font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .wahl {
+    position: relative; display: grid; gap: 2px; justify-items: center; text-align: center;
+    padding: 20px 14px; background: var(--flaeche);
+    border: 1.5px dashed var(--linie); border-radius: 10px; cursor: pointer;
+  }
+  .wahl.klein { padding: 12px 14px; }
+  .wahl:hover, .wahl:focus-within { border-color: var(--grau); }
+  .wahl input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .wahl-text { font-weight: 600; }
+  .wahl-klein { font-size: .82rem; color: var(--grau); }
+  .auswahl {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px;
+  }
+  .auswahl:empty { display: none; }
+  .auswahl-teil { position: relative; display: grid; gap: 3px; min-width: 0; font-size: .74rem; color: var(--grau); }
+  .auswahl-teil img, .auswahl-pdf {
+    display: block; width: 100%; aspect-ratio: 1; object-fit: cover;
+    border-radius: 6px; background: var(--leise); border: 1px solid var(--linie);
+  }
+  .auswahl-pdf { display: grid; place-items: center; font-weight: 700; color: var(--tinte); }
+  .auswahl-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .auswahl-weg {
+    position: absolute; top: 4px; right: 4px; width: 28px; height: 28px;
+    border: 0; border-radius: 50%; background: rgb(0 0 0 / .62); color: #fff;
+    font: inherit; font-size: 1.05rem; line-height: 1; cursor: pointer;
+  }
+  .eingabe {
+    width: 100%; font: inherit; color: var(--tinte); background: var(--flaeche);
+    border: 1px solid var(--linie); border-radius: 8px; padding: 10px 12px;
+  }
+  .eingabe:focus { outline: none; border-color: var(--tinte); }
+  textarea.eingabe { resize: vertical; min-height: 96px; }
+  .senden-zeile { display: grid; gap: 8px; justify-items: start; }
+  .eingang-status { margin: 0; font-size: .9rem; color: var(--grau); }
+  .eingang-status:empty { display: none; }
+  .eingang-status[data-art="fehler"] { color: var(--fehler); }
+  .eingang-status[data-art="ok"] { color: var(--ok); }
+
+  /* ---------- Karten aus der Datenbank (nur im Artefakt) ----------
+     Karten (aus dem Chat oder von Claude im Artefakt gelesen) liegen in der Sammlung „karten“ der Datenbank und
+     erscheinen sofort als Kachel. */
+  .tag-reihen { display: contents; }
+  .bild .platzhalter {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-family: var(--schrift-titel); font-style: italic; color: var(--kat-text);
+    background: color-mix(in srgb, var(--k) 12%, var(--flaeche));
+  }
+  .quelle .neu-marke { color: var(--kat-text); font-weight: 600; }
+  .db-hinweis { margin: 0; font-size: .86rem; color: var(--grau); }
+  .db-hinweis:empty { display: none; }
+
+  /* Leere Bibliothek: erst „Lädt …“, dann der Einstieg mit den Wegen zur ersten Karte */
+  .start {
+    display: grid; gap: 8px; justify-items: start;
+    padding: 22px 20px; background: var(--flaeche);
+    border: 1.5px dashed var(--linie); border-radius: 12px;
+  }
+  .start h2 { margin: 0; font-family: var(--schrift-titel); font-weight: 600; font-size: 1.3rem; text-wrap: balance; }
+  .start-mehr { display: grid; gap: 8px; }
+  .start p { margin: 0; color: var(--grau); max-width: 62ch; }
+  .start a { color: var(--tinte); font-weight: 600; text-underline-offset: 3px; }
+
+  /* ---------- Anleitung (#anleitung): Nutzung und Aufbau ---------- */
+  .anleitung-inhalt {
+    flex: 1; overflow: auto; -webkit-overflow-scrolling: touch;
+    padding-top: 22px;
+    padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .doku { max-width: 66ch; margin-inline: auto; display: grid; gap: 12px; line-height: 1.55; }
+  .doku h3 {
+    margin: 20px 0 0; font-family: var(--schrift-titel); font-weight: 600; font-size: 1.35rem;
+    line-height: 1.2; text-wrap: balance;
+  }
+  .doku p, .doku ul, .doku ol, .doku dl, .doku pre { margin: 0; }
+  .doku-vorspann { font-size: 1.06rem; }
+  .doku ul, .doku ol { padding-left: 1.3em; display: grid; gap: 8px; }
+  .doku li::marker { color: var(--grau); font-weight: 600; }
+  .doku-saetze { display: grid; gap: 2px; }
+  .doku-saetze dt { font-weight: 600; margin-top: 8px; }
+  .doku-saetze dd { margin: 0; color: var(--grau); }
+  .doku code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em;
+    background: var(--leise); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere;
+  }
+  .doku pre { overflow-x: auto; background: var(--leise); border-radius: 8px; padding: 10px 12px; line-height: 1.5; }
+  .doku pre code { background: none; padding: 0; overflow-wrap: normal; }
+  .doku-leise { color: var(--grau); font-size: .9rem; }
+
+  /* Kartenansicht einer Datenbank-Karte: eine Leiste („Zur Bibliothek“,
+     „Rezept | PDF-Karte“, Drucken, Teilen) und die Web-Ansicht aus assets/vorlage.html, hier unter .dbk nachgebaut. */
+  .dbk {
+    --accent: #5f5a52; --accent-ink: #3e3a34; --accent-soft: #f0eee9;
+    --w-akzent-text: var(--accent-ink); --w-akzent-flaeche: var(--accent-soft);
+    color: var(--tinte);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .dbk {
+      --w-akzent-text: color-mix(in srgb, var(--accent) 50%, #ffffff);
+      --w-akzent-flaeche: color-mix(in srgb, var(--accent) 20%, #221f1b);
+    }
+  }
+  :root[data-theme="dark"] .dbk {
+    --w-akzent-text: color-mix(in srgb, var(--accent) 50%, #ffffff);
+    --w-akzent-flaeche: color-mix(in srgb, var(--accent) 20%, #221f1b);
+  }
+  .karte-kopf { flex-wrap: wrap; gap: 8px 10px; }
+  .umschalter {
+    display: inline-flex; padding: 3px; gap: 2px;
+    background: var(--flaeche); border: 1px solid var(--linie); border-radius: 999px;
+  }
+  .umschalter button {
+    font: inherit; font-size: .86rem; font-weight: 600; line-height: 1.2;
+    color: var(--grau); background: none; border: 0; border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .umschalter button[aria-pressed="true"] { background: var(--tinte); color: var(--papier); }
+  .karte-aktionen { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .karte-hinweis { flex-basis: 100%; margin: 0; font-size: .82rem; color: var(--grau); }
+  .karte-hinweis:empty { display: none; }
+  @media (max-width: 420px) { .lang { display: none; } }
+  .karte-inhalt { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
+  .karte-pdf {
+    display: grid; justify-items: center; align-content: start; gap: 14px;
+    padding-block: 14px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+    min-height: 100%; background: #d9d4cb;
+  }
+  .karte-pdf canvas { display: block; height: auto; max-width: 100%; background: #fff; box-shadow: var(--schatten); }
+  .karte-pdf p { margin: 24px 0; color: #4a443c; text-align: center; max-width: 42ch; }
+  .dbk {
+    max-width: 1000px; margin: 0 auto;
+    padding-top: 16px;
+    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-size: 17px; line-height: 1.5;
+  }
+  .dbk h1, .dbk h2, .dbk h4, .dbk p, .dbk ul, .dbk ol { margin: 0; padding: 0; }
+  .dbk .w-foto {
+    position: relative; overflow: hidden;
+    aspect-ratio: 16 / 10; max-height: 62vh; width: 100%;
+    border-radius: 12px; background: var(--w-akzent-flaeche);
+  }
+  .dbk .w-foto img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+  .dbk .w-foto .leer {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-family: var(--schrift-titel); font-style: italic; font-size: 20px; color: var(--w-akzent-text);
+  }
+  .dbk .w-schilder { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .dbk .w-pill {
+    background: var(--accent); color: #fff; border-radius: 999px; padding: 4px 11px;
+    font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  }
+  .dbk .schild {
+    background: rgba(255, 255, 255, .92); color: #24211d; border-radius: 999px; padding: 3px 10px;
+    font-size: 12px; font-weight: 600; border: 1px solid rgba(0, 0, 0, .08);
+  }
+  .dbk .w-kopf { margin: 20px 0 16px; }
+  .dbk .w-kopf h1 {
+    font-family: var(--schrift-titel); font-variation-settings: "opsz" 144, "SOFT" 50;
+    font-weight: 620; font-size: clamp(30px, 7vw, 48px); line-height: 1.02; letter-spacing: -.012em;
+    text-wrap: balance; overflow-wrap: anywhere;
+  }
+  .dbk .sub {
+    font-family: var(--schrift-titel); font-style: italic;
+    font-size: 18px; line-height: 1.35; color: var(--grau); margin-top: 8px;
+  }
+  .dbk .w-status { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  .dbk .st {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 13px; border: 1px solid var(--linie); border-radius: 10px; background: var(--flaeche);
+  }
+  .dbk .st svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--w-akzent-text); }
+  .dbk .st div { display: grid; }
+  .dbk .st b { font-size: 16px; line-height: 1.15; }
+  .dbk .st small { font-size: 11px; color: var(--grau); margin-top: 1px; }
+  .dbk .st.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dbk .st.main svg.i { color: #fff; }
+  .dbk .st.main b { font-size: 22px; }
+  .dbk .st.main small { color: rgba(255, 255, 255, .85); }
+  .dbk .w-spalten { display: grid; gap: 28px; }
+  @media (min-width: 760px) {
+    .dbk .w-spalten { grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); align-items: start; }
+  }
+  .dbk h2 {
+    font-family: var(--schrift-titel); font-variation-settings: "opsz" 48, "SOFT" 50;
+    font-weight: 620; font-size: 24px; line-height: 1.15; margin-bottom: 10px;
+  }
+  .dbk .w-zutaten { background: var(--w-akzent-flaeche); border-radius: 12px; padding: 16px 16px 8px; }
+  .dbk .w-zutaten h4 {
+    font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--w-akzent-text); margin: 14px 0 2px;
+  }
+  .dbk .w-zutaten h4:first-of-type { margin-top: 0; }
+  .dbk .w-zutaten ul { list-style: none; }
+  .dbk .w-zutaten li {
+    display: grid; grid-template-columns: 5.4em minmax(0, 1fr); gap: 8px;
+    font-size: 16px; line-height: 1.35; padding: 8px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .dbk .w-zutaten li:last-child { border-bottom: 0; }
+  .dbk .amt { font-weight: 700; color: var(--w-akzent-text); overflow-wrap: anywhere; }
+  .dbk .w-zubereitung ol { list-style: none; }
+  .dbk .w-zubereitung li {
+    display: grid; grid-template-columns: 2.1em minmax(0, 1fr); gap: 6px;
+    font-size: 17px; line-height: 1.5; padding: 12px 0; border-bottom: 1px solid var(--linie);
+  }
+  .dbk .w-zubereitung li:last-child { border-bottom: 0; }
+  .dbk .n {
+    font-family: var(--schrift-titel); font-variation-settings: "opsz" 144;
+    font-weight: 600; font-size: 26px; line-height: 1; color: var(--w-akzent-text);
+  }
+  .dbk .w-zubereitung li.phase {
+    display: block; padding: 18px 0 2px; border-bottom: 0;
+    font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--w-akzent-text);
+  }
+  .dbk .w-zubereitung li.phase:first-child { padding-top: 0; }
+  .dbk .tip {
+    margin-top: 18px; padding: 12px 16px; font-size: 16px; line-height: 1.5;
+    background: var(--flaeche); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0;
+  }
+  .dbk .tip strong { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--w-akzent-text); margin-bottom: 2px; }
+  .dbk .w-fuss {
+    margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--linie);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px;
+    font-size: 13px; color: var(--grau);
+  }
+  .dbk-info {
+    margin-top: 18px; padding: 12px 14px; border: 1px dashed var(--linie); border-radius: 10px;
+    font-size: .88rem; color: var(--grau); display: grid; gap: 6px;
+  }
+  .dbk-info strong { color: var(--tinte); }
+  .dbk-info ul { margin: 0; padding-left: 18px; }
+  .dbk-info .eintrag-weg { justify-self: start; }
+
+  /* ---------- Löschen: Mülleimer auf der Kachel, Bestätigung, „Rückgängig“ (nur im Artefakt) ---------- */
+  .weg-kachel {
+    position: absolute; right: 8px; top: 8px; z-index: 3;
+    width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
+    display: grid; place-items: center; cursor: pointer;
+    background: rgb(255 255 255 / .92); color: #24211d; box-shadow: 0 1px 3px rgb(0 0 0 / .22);
+  }
+  .weg-kachel:hover, .weg-kachel:focus-visible { background: #fff; color: #b3452c; }
+  .weg-kachel svg, .knopf svg.muell { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .knopf.loeschen { display: inline-flex; align-items: center; gap: 6px; }
+  .knopf.loeschen:hover { color: var(--fehler); border-color: var(--fehler); }
+  .dialog-huelle {
+    position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+    padding: 16px; background: rgb(0 0 0 / .45);
+  }
+  .dialog {
+    width: min(100%, 440px); background: var(--flaeche); color: var(--tinte);
+    border-radius: 14px; padding: 20px; box-shadow: var(--schatten); display: grid; gap: 12px;
+  }
+  .dialog h2 { margin: 0; font-family: var(--schrift-titel); font-weight: 600; font-size: 1.3rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .dialog p { margin: 0; color: var(--grau); font-size: .94rem; }
+  .neu-knopf.gefahr { background: var(--fehler); border-color: var(--fehler); color: #fff; }
+  .toast {
+    position: fixed; z-index: 70; left: 50%; transform: translateX(-50%);
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    width: max-content; max-width: calc(100% - 32px);
+    display: flex; align-items: center; gap: 14px;
+    background: var(--tinte); color: var(--papier); border-radius: 999px; padding: 10px 10px 10px 18px;
+    box-shadow: var(--schatten); font-size: .92rem;
+  }
+  .toast button {
+    font: inherit; font-weight: 700; color: var(--tinte); background: var(--papier);
+    border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap;
+  }
+  .toast button:disabled { opacity: .5; cursor: default; }
+
+  /* ---------- Entwurf: Claude liest ein Rohrezept (Fähigkeit „sample“) ---------- */
+  .senden-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .zweit-knopf {
+    font: inherit; font-size: .9rem; font-weight: 600; color: var(--tinte);
+    background: var(--flaeche); border: 1px solid var(--linie); border-radius: 999px;
+    padding: 8px 14px; cursor: pointer;
+  }
+  .zweit-knopf:hover { border-color: var(--grau); }
+  .zweit-knopf:disabled { opacity: .45; cursor: default; }
+  .entwurf { max-width: 1000px; margin-inline: auto; display: grid; gap: 16px; }
+  .entwurf-kopf { display: grid; gap: 6px; max-width: 640px; }
+  .entwurf-kopf h3 { margin: 0; font-family: var(--schrift-titel); font-weight: 600; font-size: 1.3rem; }
+  .entwurf-fortschritt { margin: 0; color: var(--grau); font-size: .92rem; }
+  .entwurf-fortschritt::before {
+    content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%;
+    background: var(--grau); vertical-align: 1px; animation: puls 1.2s ease-in-out infinite;
+  }
+  .entwurf-fortschritt:empty { display: none; }
+  @keyframes puls { 50% { opacity: .25; } }
+  .entwurf-fragen {
+    margin: 0; padding: 12px 14px 12px 32px; border-radius: 8px;
+    background: color-mix(in srgb, var(--fehler) 8%, var(--flaeche)); border: 1px solid var(--linie);
+    font-size: .92rem; display: grid; gap: 4px;
+  }
+  .entwurf-fragen:empty { display: none; }
+  .entwurf-vorschau { border: 1px solid var(--linie); border-radius: 12px; background: var(--papier); overflow: hidden; }
+  .entwurf-vorschau .dbk { padding-bottom: 24px; }
+  .entwurf-vorschau .w-foto:has(.leer) { aspect-ratio: 16 / 4; }
+  .entwurf-werkzeug { max-width: 640px; display: grid; gap: 12px; }
+  .entwurf-werkzeug details { font-size: .9rem; }
+  .entwurf-werkzeug summary { cursor: pointer; font-weight: 600; }
+  .entwurf-werkzeug textarea.json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; min-height: 260px; margin-top: 8px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .entwurf-fortschritt::before { animation: none; }
+    .kachel { transition: none; }
+    .kachel:has(a.haupt):hover { transform: none; }
+  }
+</style>
+
+<div class="seite" id="bibliothek" data-modus="{{MODUS}}">
+{{TITELBILD}}
+  <header class="kopf">
+    <p class="vorzeile">Meine Rezeptsammlung</p>
+    <h1>Rezeptbibliothek</h1>
+    <p class="unterzeile">{{ZUSAMMENFASSUNG}}</p>
+    <div class="kopf-knoepfe">
+      <button type="button" class="neu-knopf" id="eingang-knopf" hidden aria-haspopup="dialog"><span aria-hidden="true">＋</span> Neues Rezept</button>
+      <a class="zweit-knopf" id="anleitung-knopf" href="#anleitung">Anleitung</a>
+    </div>
+    <p class="db-hinweis" id="db-hinweis" role="status" aria-live="polite"></p>
+  </header>
+
+  <section class="leiste" aria-label="Suche und Filter">
+    <label class="suchfeld" for="suche">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="suche" type="search" placeholder="Rezept, Zutat oder Tag suchen" autocomplete="off" enterkeyhint="search" aria-label="Rezepte durchsuchen">
+    </label>
+    <div class="filter" id="kat-filter" role="group" aria-label="Nach Kategorie filtern">
+{{KATEGORIE_CHIPS}}
+    </div>
+    <div class="tag-reihen" id="tag-reihen">
+{{TAG_GRUPPEN}}
+    </div>
+    <p class="hinweis" id="hinweis">Kategorie wählen, dann erscheinen ihre Tags. Die Suche läuft über alle Kategorien.</p>
+    <p class="treffer" id="treffer" aria-live="polite"></p>
+  </section>
+
+  <main class="raster" id="raster">
+{{KACHELN}}
+  </main>
+  <p class="leer" id="leer" hidden>Kein Rezept passt dazu. <button type="button" id="zuruecksetzen">Suche und Filter zurücksetzen</button></p>
+  <section class="start" id="start" hidden aria-labelledby="start-titel">
+    <h2 id="start-titel">Noch keine Rezepte</h2>
+    <div class="start-mehr" id="start-mehr">
+      <p>Schick Claude im Chat ein Rezept als Foto, PDF, Text oder Link und sag „mach daraus eine Rezeptkarte“. Die Karte erscheint hier mit Foto und PDF.</p>
+      <p>Unterwegs geht es auch hier: oben „Neues Rezept“, dann „Mit Claude erstellen“. <a href="#anleitung">Zur Anleitung</a></p>
+    </div>
+  </section>
+
+  <footer class="fuss">
+{{FUSS}}
+  </footer>
+</div>
+
+<div class="leser" id="leser" hidden role="dialog" aria-modal="true" aria-labelledby="leser-titel">
+  <div class="leser-kopf">
+    <button type="button" class="knopf" id="leser-zu">Schließen</button>
+    <h2 id="leser-titel"></h2>
+    <button type="button" class="knopf rund" id="leser-kleiner" aria-label="Verkleinern">−</button>
+    <button type="button" class="knopf rund" id="leser-groesser" aria-label="Vergrößern">+</button>
+    <button type="button" class="knopf" id="leser-drucken" title="Übergibt die PDF zum Sichern: in der Claude-App auf iPhone/iPad öffnet sich das Teilen-Menü (dort „Drucken“), im Browser wird sie heruntergeladen" hidden>⎙ Drucken</button>
+  </div>
+  <div class="leser-inhalt" id="leser-inhalt"></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-6.2 6.2-6.2s6.2 2.7 6.2 6.2"/><circle cx="17.2" cy="8.8" r="2.7"/><path d="M16.4 14c2.8.3 4.8 2.7 4.8 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5.5 18.5C4 10 9.5 4.5 19.5 4.5c.6 9.6-4.6 15.6-14 14z"/><path d="M5.5 18.5 13 11"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11"/><path d="M8 3c0 5 8 5.5 8 9s-8 4-8 9M16 3c0 5-8 5.5-8 9s8 4 8 9"/></symbol>
+</svg>
+
+<div class="leser karte-fenster" id="karte-fenster" hidden role="dialog" aria-modal="true" aria-labelledby="karte-titel">
+  <div class="leser-kopf karte-kopf">
+    <button type="button" class="knopf" id="karte-zu">← <span class="lang">Zur </span>Bibliothek</button>
+    <div class="umschalter" role="group" aria-label="Ansicht">
+      <button type="button" data-kansicht="rezept" aria-pressed="true">Rezept</button>
+      <button type="button" data-kansicht="pdf" aria-pressed="false">PDF-Karte</button>
+    </div>
+    <button type="button" class="knopf loeschen" id="karte-loeschen" title="Diese Karte löschen"><svg class="muell" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span class="lang">Löschen</span></button>
+    <span class="karte-aktionen" id="karte-aktionen" hidden>
+      <button type="button" class="knopf" id="karte-drucken" title="Übergibt das PDF: in der Claude-App auf iPhone/iPad öffnet sich das Teilen-Menü (dort „Drucken“), im Browser wird es heruntergeladen">⎙ Drucken</button>
+      <button type="button" class="knopf" id="karte-teilen" title="PDF verschicken, z. B. per WhatsApp oder Mail">↗ Teilen</button>
+    </span>
+    <p class="karte-hinweis" id="karte-hinweis" role="status" aria-live="polite"></p>
+  </div>
+  <div class="karte-inhalt" id="karte-inhalt">
+    <article class="dbk" id="karte-web"></article>
+    <div class="karte-pdf" id="karte-pdf" hidden></div>
+  </div>
+</div>
+
+<div class="leser" id="eingang" hidden role="dialog" aria-modal="true" aria-labelledby="eingang-titel">
+  <div class="leser-kopf">
+    <button type="button" class="knopf" id="eingang-zu">Schließen</button>
+    <h2 id="eingang-titel">Neues Rezept</h2>
+  </div>
+  <div class="eingang-inhalt">
+    <form class="eingang-formular" id="eingang-formular" novalidate>
+      <p class="eingang-einleitung" id="eingang-einleitung">Fotos, Screenshots, eine PDF oder den Text eines Rezepts liest Claude hier und baut daraus die Karte – du siehst sie vor dem Speichern. Das PDF zur Karte entsteht später im Chat: „Fehlende PDFs nachziehen“ sagen. Eine fertige Karte aus dem Chat (JSON und Foto, gern mit PDF) legt „Karte anlegen“ sofort an.</p>
+      <div class="feld">
+        <span class="feld-titel" id="titel-rezept">Rezept</span>
+        <label class="wahl"><input type="file" id="eingang-rezept" accept="image/*,application/pdf,.pdf,application/json,.json" multiple aria-labelledby="titel-rezept">
+          <span class="wahl-text">Fotografieren oder auswählen</span>
+          <span class="wahl-klein">Fotos, Screenshots oder PDF · mehrere möglich · Karte aus dem Chat: JSON und Foto</span></label>
+        <ul class="auswahl" id="auswahl-rezept" aria-label="Gewählte Dateien"></ul>
+      </div>
+      <div class="feld">
+        <span class="feld-titel" id="titel-foto">Foto vom fertigen Gericht <span class="optional">· optional</span></span>
+        <label class="wahl klein"><input type="file" id="eingang-foto" accept="image/*" aria-labelledby="titel-foto">
+          <span class="wahl-text">Eigenes Foto wählen</span>
+          <span class="wahl-klein">wird das Titelfoto der Karte</span></label>
+        <ul class="auswahl" id="auswahl-foto" aria-label="Gewähltes Foto"></ul>
+      </div>
+      <label class="feld" for="eingang-link"><span class="feld-titel">Link <span class="optional">· optional</span></span>
+        <input class="eingabe" type="url" id="eingang-link" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://…"></label>
+      <label class="feld" for="eingang-text"><span class="feld-titel">Text oder Hinweise <span class="optional">· optional</span></span>
+        <textarea class="eingabe" id="eingang-text" rows="4" placeholder="Rezepttext einfügen oder Hinweise, z. B. „halbe Menge“ oder „Kategorie Brot“"></textarea></label>
+      <div class="senden-zeile">
+        <div class="senden-knoepfe">
+          <button type="submit" class="neu-knopf" id="eingang-senden" disabled>Mit Claude erstellen</button>
+        </div>
+        <p class="eingang-status" id="eingang-status" role="status" aria-live="polite"></p>
+      </div>
+    </form>
+    <section class="entwurf" id="entwurf" hidden aria-labelledby="entwurf-titel">
+      <div class="entwurf-kopf">
+        <h3 id="entwurf-titel">Claude liest das Rezept</h3>
+        <p class="entwurf-fortschritt" id="entwurf-fortschritt"></p>
+        <p class="eingang-status" id="entwurf-status" role="status" aria-live="polite"></p>
+      </div>
+      <ul class="entwurf-fragen" id="entwurf-fragen" aria-label="Rückfragen von Claude"></ul>
+      <div class="entwurf-vorschau" id="entwurf-vorschau" hidden></div>
+      <div class="entwurf-werkzeug" id="entwurf-werkzeug" hidden>
+        <label class="feld" for="entwurf-korrektur"><span class="feld-titel">Korrektur für Claude <span class="optional">· optional</span></span>
+          <textarea class="eingabe" id="entwurf-korrektur" rows="3" placeholder="z. B. „Backzeit ist 50 Min.“ oder „4 Portionen“"></textarea></label>
+        <details>
+          <summary>Daten ansehen und von Hand ändern (JSON)</summary>
+          <textarea class="eingabe json" id="entwurf-json" spellcheck="false" aria-label="Rezept-Daten als JSON"></textarea>
+        </details>
+        <div class="senden-knoepfe">
+          <button type="button" class="neu-knopf" id="entwurf-speichern">Als Karte speichern</button>
+          <button type="button" class="zweit-knopf" id="entwurf-nochmal">Mit Korrektur neu lesen</button>
+          <button type="button" class="zweit-knopf" id="entwurf-verwerfen">Verwerfen</button>
+        </div>
+      </div>
+      <div class="senden-knoepfe" id="entwurf-laufend">
+        <button type="button" class="zweit-knopf" id="entwurf-stopp">Abbrechen</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="leser" id="anleitung" hidden role="dialog" aria-modal="true" aria-labelledby="anleitung-titel">
+  <div class="leser-kopf">
+    <button type="button" class="knopf" id="anleitung-zu">← <span class="lang">Zur </span>Bibliothek</button>
+    <h2 id="anleitung-titel">Anleitung</h2>
+  </div>
+  <div class="anleitung-inhalt" id="anleitung-inhalt">
+    <article class="doku">
+      <p class="doku-vorspann">Deine Rezeptbibliothek sammelt Rezeptkarten im A5-Format: vorne ein Foto, hinten das Rezept mit Zutaten und knapper Zubereitung. Jede Karte gibt es als Ansicht zum Kochen und als PDF zum Drucken und Teilen. Die Bibliothek ist privat: Nur du siehst sie, solange du den Link nicht teilst.</p>
+
+      <h3>Ein Rezept hinzufügen</h3>
+      <ol>
+        <li><strong>Im Chat mit Claude</strong> – der beste Weg. Schick ein Rezept als Foto, PDF, Text oder Link und sag „mach daraus eine Rezeptkarte“. Claude liest das Rezept, übernimmt handschriftliche Änderungen, besorgt ein passendes Foto, baut die Karte mit PDF und legt sie hier ab. Das geht in Claude Code und im Code-Tab der Desktop-App, sobald das Plugin installiert ist.</li>
+        <li><strong>Hier über „Neues Rezept“ → „Mit Claude erstellen“</strong> – auch unterwegs am Handy. Fotos, Screenshots, eine PDF oder den Rezepttext wählen, auf Wunsch ein eigenes Foto vom Gericht dazu. Claude zeigt einen Entwurf; du lässt ihn mit einer Korrektur neu lesen oder änderst die Daten von Hand und speicherst dann. Das PDF fehlt bei diesem Weg zunächst: Sag später im Chat „Fehlende PDFs nachziehen“. Beim ersten Mal fragt claude.ai, ob diese Seite Claude fragen darf. Das bestätigst du selbst.</li>
+        <li><strong>„Karte anlegen“</strong> – der Ersatzweg. Konnte der Chat die Karte nicht selbst ablegen, gibt er dir die Rezeptdaten (JSON), das Foto und das PDF. Unter „Neues Rezept“ alle drei wählen, dann „Karte anlegen“.</li>
+      </ol>
+
+      <h3>Karten ansehen, drucken und teilen</h3>
+      <ul>
+        <li>Eine Kachel antippen öffnet die Karte. „Rezept“ zeigt sie zum Kochen, „PDF-Karte“ die Druckfassung.</li>
+        <li>In der PDF-Karte übergibt „Drucken“ das PDF: In der Claude-App auf iPhone und iPad öffnet sich das Teilen-Menü (dort „Drucken“), im Browser wird es heruntergeladen. „Teilen“ schickt es zum Beispiel per WhatsApp oder Mail.</li>
+        <li>Drucken: A4 quer, einseitig, „Tatsächliche Größe“ bzw. 100 %. Dann in der Mitte falten, Druckseite nach außen – vorne das Foto, hinten das Rezept. Oder an den Mittelmarken schneiden und beide Hälften Rücken an Rücken in eine A5-Hülle stecken.</li>
+        <li>Suchen und filtern: Die Suche findet Titel, Zutaten und Tags. Wählst du eine Kategorie, erscheinen ihre Tags.</li>
+        <li>Löschen: Mülleimer auf der Kachel oder „Löschen“ in der Kartenansicht. Danach bleiben ein paar Sekunden für „Rückgängig“.</li>
+      </ul>
+
+      <h3>Was du im Chat sagen kannst</h3>
+      <dl class="doku-saetze">
+        <dt>„Mach daraus eine Rezeptkarte“</dt>
+        <dd>neue Karte aus Foto, PDF, Text oder Link</dd>
+        <dt>„Fehlende PDFs nachziehen“</dt>
+        <dd>baut die PDFs für Karten, die hier mit „Mit Claude erstellen“ entstanden sind</dd>
+        <dt>„Überarbeite die Karte Linsensuppe: nur 2 Portionen“</dt>
+        <dd>ändert eine Karte, etwa Mengen, Text oder Foto</dd>
+        <dt>„Rezeptbibliothek aktualisieren“</dt>
+        <dd>holt die neueste Fassung dieser Seite; deine Karten bleiben</dd>
+      </dl>
+
+      <h3>Fotos</h3>
+      <p>Claude nimmt zuerst dein eigenes Foto, dann ein Foto aus der Quelle des Rezepts. Gibt es keins, sucht Claude ein passendes Foto oder erzeugt eines mit einem Bildwerkzeug, das bei dir verbunden ist, und nennt dir vorher die Kosten. Woher das Foto stammt, steht klein auf der Karte.</p>
+
+      <h3>Aufbau und Einrichtung</h3>
+      <p>Hinter der Bibliothek steht das Claude-Plugin <code>rezeptbibliothek</code> mit zwei Skills: <code>einrichten</code> hat diese Bibliothek angelegt, <code>rezeptkarte</code> baut die Karten und legt sie hier ab. Die Bibliothek ist ein privates Artefakt in deinem Claude-Konto: Die Karten liegen in seiner Datenbank, Fotos und PDFs in seinem Speicher. Auf deinem Rechner bleibt nur die Adresse dieser Bibliothek.</p>
+      <p><strong>Installation</strong>, einmal in Claude Code im Terminal. Du brauchst Lesezugriff auf das GitHub-Repo und eine Git-Anmeldung (<code>gh auth login</code>, dann <code>gh auth setup-git</code>).</p>
+      <pre><code>/plugin marketplace add ghartwig/rezeptbibliothek
+/plugin install rezeptbibliothek@rezeptbibliothek</code></pre>
+      <p>Danach eine neue Sitzung starten und <code>/rezeptbibliothek:einrichten</code> eingeben. Im Code-Tab der Desktop-App stehen die in Claude Code installierten Plugins ebenfalls bereit.</p>
+      <p><strong>Updates:</strong> <code>/plugin marketplace update rezeptbibliothek</code>, dann eine neue Sitzung. Bringt ein Update eine neue Fassung dieser Seite, sag im Chat „Rezeptbibliothek aktualisieren“.</p>
+      <p class="doku-leise">Fassung dieser Seite: {{FASSUNG}}</p>
+    </article>
+  </div>
+</div>
+
+<div class="dialog-huelle" id="loesch-dialog" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="loesch-titel" aria-describedby="loesch-text">
+    <h2 id="loesch-titel"></h2>
+    <p id="loesch-text"></p>
+    <div class="senden-knoepfe">
+      <button type="button" class="neu-knopf gefahr" id="loesch-ja">Löschen</button>
+      <button type="button" class="zweit-knopf" id="loesch-nein">Abbrechen</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="rueckgaengig" hidden role="status" aria-live="polite"><span id="rueckgaengig-text"></span><button type="button" id="rueckgaengig-knopf">Rückgängig</button></div>
+
+{{DATEN}}
+<script>
+(function () {
+  "use strict";
+  var wurzel = document.getElementById("bibliothek");
+  wurzel.classList.add("js");
+  var modus = wurzel.getAttribute("data-modus");
+
+  /* ---------- Suche und Filter ----------
+     Zweistufig: erst eine Kategorie wählen, dann erscheinen nur die Tags dieser Kategorie.
+     Die Suche läuft immer über alle Rezepte: Wer tippt, setzt Kategorie und Tag auf „Alle“ zurück;
+     wer eine Kategorie oder einen Tag wählt, leert die Suche. */
+  /* Die Kacheln werden bei jedem Durchlauf neu eingesammelt: Im Artefakt kommen Karten aus der Datenbank dazu
+     (siehe unten „Karten aus der Datenbank“), dann baut baueFilter() die Chips neu. Klicks laufen über die Leiste. */
+  var raster = document.getElementById("raster");
+  var leiste = wurzel.querySelector(".leiste");
+  var katFilter = document.getElementById("kat-filter");
+  var tagReihenBox = document.getElementById("tag-reihen");
+  var suche = document.getElementById("suche");
+  var hinweis = document.getElementById("hinweis");
+  var treffer = document.getElementById("treffer");
+  var leer = document.getElementById("leer");
+  var unterzeile = wurzel.querySelector(".unterzeile");
+  /* Leere Bibliothek: „Lädt …“, bis die Datenbank geantwortet hat; danach der Einstieg (oder ein Fehlerhinweis). */
+  var start = document.getElementById("start");
+  var startTitel = document.getElementById("start-titel");
+  var startMehr = document.getElementById("start-mehr");
+  var kartenStand = window.claude && typeof window.claude.use === "function" ? "laedt" : "fertig";
+  function zeigeStart(an) {
+    start.hidden = !an;
+    if (!an) return;
+    startTitel.textContent = kartenStand === "laedt" ? "Lädt die Rezepte …"
+      : kartenStand === "fehler" ? "Die Rezepte lassen sich gerade nicht laden." : "Noch keine Rezepte";
+    startMehr.hidden = kartenStand !== "fertig";
+  }
+  var kat = "", tag = "";
+  var daten = {};
+  try { daten = JSON.parse((document.getElementById("bibliothek-daten") || {}).textContent || "{}"); } catch (f) { daten = {}; }
+  var KAT_LISTE = Array.isArray(daten.kategorien) ? daten.kategorien : [];   // [[Name, Akzent, dunkel, hell], …]
+  var KAT_NAMEN = KAT_LISTE.map(function (k) { return k[0]; });
+
+  function norm(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss");
+  }
+  function kachelListe() {
+    return Array.prototype.slice.call(raster.querySelectorAll(".kachel"));
+  }
+
+  function anwenden() {
+    var kacheln = kachelListe();
+    var woerter = norm(suche.value).split(/\s+/).filter(Boolean);
+    var sichtbar = 0;
+    kacheln.forEach(function (k) {
+      var passt = (!kat || k.dataset.kat === kat)
+        && (!tag || k.dataset.tags.indexOf("|" + tag + "|") !== -1)
+        && woerter.every(function (w) { return k.dataset.suche.indexOf(w) !== -1; });
+      k.hidden = !passt;
+      if (passt) sichtbar++;
+    });
+    wurzel.querySelectorAll(".chip[data-kat]").forEach(function (c) {
+      c.setAttribute("aria-pressed", c.dataset.kat === kat ? "true" : "false");
+    });
+    var reihen = wurzel.querySelectorAll(".filter.tags");
+    reihen.forEach(function (reihe) { reihe.hidden = !kat || reihe.dataset.fuer !== kat; });
+    wurzel.querySelectorAll(".chip[data-tag]").forEach(function (c) {
+      var reihe = c.closest(".filter.tags");
+      c.setAttribute("aria-pressed", reihe && !reihe.hidden && c.dataset.tag === tag ? "true" : "false");
+    });
+    var gesamt = kacheln.length;
+    hinweis.hidden = !!kat || !gesamt;
+    if (woerter.length) {
+      treffer.textContent = sichtbar + " Treffer in allen Kategorien";
+    } else {
+      treffer.textContent = sichtbar === gesamt
+        ? gesamt + " Rezepte"
+        : sichtbar + " von " + gesamt + " Rezepten";
+    }
+    if (!gesamt) treffer.textContent = "";
+    leer.hidden = sichtbar > 0 || !gesamt;
+    leiste.hidden = !gesamt;   // ohne Karten keine Suche und keine Filter
+    zeigeStart(!gesamt);
+  }
+
+  /* Chips aus den aktuellen Kacheln neu bauen (Reihenfolge:
+     Kategorien nach KATEGORIEN, Tags nach Häufigkeit, dann alphabetisch). */
+  function chip(klasse, text, zahl) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = klasse; b.setAttribute("aria-pressed", "false");
+    if (klasse === "chip" ) { var p = document.createElement("span"); p.className = "punkt"; b.appendChild(p); }
+    b.appendChild(document.createTextNode(text + " "));
+    var z = document.createElement("span"); z.className = "zahl"; z.textContent = zahl; b.appendChild(z);
+    return b;
+  }
+  function baueFilter() {
+    var kacheln = kachelListe();
+    var katZahl = {}, katFarbe = {}, tagZahl = {};
+    kacheln.forEach(function (k) {
+      var kk = k.dataset.kat;
+      katZahl[kk] = (katZahl[kk] || 0) + 1;
+      katFarbe[kk] = katFarbe[kk] || k.style.getPropertyValue("--k");
+      tagZahl[kk] = tagZahl[kk] || {};
+      k.dataset.tags.split("|").filter(Boolean).forEach(function (t) { tagZahl[kk][t] = (tagZahl[kk][t] || 0) + 1; });
+    });
+    var reihenfolge = KAT_NAMEN.filter(function (k) { return katZahl[k]; })
+      .concat(Object.keys(katZahl).filter(function (k) { return KAT_NAMEN.indexOf(k) < 0; }).sort());
+    var alle = chip("chip alle", "Alle", kacheln.length);
+    alle.dataset.kat = "";
+    var neueChips = [alle], neueReihen = [];
+    reihenfolge.forEach(function (k) {
+      var c = chip("chip", k, katZahl[k]);
+      c.dataset.kat = k;
+      c.style.setProperty("--k", katFarbe[k]);
+      neueChips.push(c);
+      var tags = Object.keys(tagZahl[k]);
+      if (!tags.length) return;
+      tags.sort(function (a, b) { return (tagZahl[k][b] - tagZahl[k][a]) || (norm(a) < norm(b) ? -1 : norm(a) > norm(b) ? 1 : 0); });
+      var reihe = document.createElement("div");
+      reihe.className = "filter tags"; reihe.setAttribute("role", "group"); reihe.dataset.fuer = k;
+      reihe.setAttribute("aria-label", "Tags in " + k); reihe.hidden = true;
+      var titel = document.createElement("span"); titel.className = "filter-titel"; titel.textContent = "Tags";
+      reihe.appendChild(titel);
+      tags.forEach(function (t) { var tc = chip("chip tag", t, tagZahl[k][t]); tc.dataset.tag = t; reihe.appendChild(tc); });
+      neueReihen.push(reihe);
+    });
+    katFilter.replaceChildren.apply(katFilter, neueChips);
+    tagReihenBox.replaceChildren.apply(tagReihenBox, neueReihen);
+    if (kat && !katZahl[kat]) { kat = ""; tag = ""; }
+    if (tag && !(kat && tagZahl[kat] && tagZahl[kat][tag])) tag = "";
+    // Zusammenfassung oben neu zählen
+    unterzeile.textContent = kacheln.length === 1 ? "1 Rezeptkarte" : kacheln.length + " Rezeptkarten";
+  }
+
+  leiste.addEventListener("click", function (e) {
+    var c = e.target.closest(".chip");
+    if (!c) return;
+    if (c.hasAttribute("data-kat")) {
+      var neu = c.dataset.kat;
+      if (neu && neu === kat) neu = "";      // zweiter Klick auf die gewählte Kategorie = Alle
+      if (neu !== kat) tag = "";
+      kat = neu;
+    } else if (c.hasAttribute("data-tag")) {
+      tag = (tag === c.dataset.tag) ? "" : c.dataset.tag;
+    } else {
+      return;
+    }
+    suche.value = "";
+    anwenden();
+  });
+  suche.addEventListener("input", function () {
+    if (suche.value.trim()) { kat = ""; tag = ""; }
+    anwenden();
+  });
+  document.getElementById("zuruecksetzen").addEventListener("click", function () {
+    suche.value = ""; kat = ""; tag = ""; anwenden(); suche.focus();
+  });
+  anwenden();
+
+  /* ---------- PDF-Ansicht im Artefakt ---------- */
+  if (modus !== "online") return;
+
+  var BASIS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  var leser = document.getElementById("leser");
+  var leserTitel = document.getElementById("leser-titel");
+  var leserInhalt = document.getElementById("leser-inhalt");
+  var leserDrucken = document.getElementById("leser-drucken");
+  var aktuell = null, downloads = null;
+  var STUFEN = [1, 1.5, 2, 3];
+  var stufe = 0, dokument = null, lauf = 0, pdfjs = null;
+
+  function ladeSkript(src) {
+    return new Promise(function (ok, fehler) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = function () { fehler(new Error(src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function ladePdfjs() {
+    if (!pdfjs) {
+      pdfjs = ladeSkript(BASIS + "pdf.min.js")
+        .then(function () { return ladeSkript(BASIS + "pdf.worker.min.js"); })
+        .then(function () {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = BASIS + "pdf.worker.min.js";
+          return window.pdfjsLib;
+        });
+      pdfjs.catch(function () { pdfjs = null; });
+    }
+    return pdfjs;
+  }
+  function meldung(text) {
+    var p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  }
+
+  function zeichne() {
+    var meinLauf = ++lauf;
+    var dok = dokument;
+    if (!dok) return Promise.resolve();
+    leserInhalt.replaceChildren();
+    var breite = Math.min(leserInhalt.clientWidth - 16, 1100) * STUFEN[stufe];
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var kette = Promise.resolve();
+    for (var n = 1; n <= dok.numPages; n++) {
+      (function (nr) {
+        kette = kette.then(function () {
+          if (meinLauf !== lauf) return;
+          return dok.getPage(nr).then(function (seite) {
+            if (meinLauf !== lauf) return;
+            var basis = seite.getViewport({ scale: 1 });
+            var ansicht = seite.getViewport({ scale: breite / basis.width * dpr });
+            var c = document.createElement("canvas");
+            c.width = Math.floor(ansicht.width);
+            c.height = Math.floor(ansicht.height);
+            c.style.width = Math.floor(ansicht.width / dpr) + "px";
+            c.setAttribute("role", "img");
+            c.setAttribute("aria-label", "Seite " + nr + " von " + dok.numPages);
+            leserInhalt.appendChild(c);
+            return seite.render({ canvasContext: c.getContext("2d"), viewport: ansicht }).promise;
+          });
+        });
+      })(n);
+    }
+    return kette;
+  }
+
+  function oeffne(href, titel, datei) {
+    leser.hidden = false;
+    document.body.style.overflow = "hidden";
+    leserTitel.textContent = titel;
+    aktuell = { href: href, datei: datei || titel };
+    leserInhalt.replaceChildren(meldung("Lädt …"));
+    stufe = 0;
+    dokument = null;
+    var meinLauf = ++lauf;
+    Promise.all([
+      ladePdfjs(),
+      fetch(href).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.arrayBuffer();
+      })
+    ]).then(function (teile) {
+      return teile[0].getDocument({ data: new Uint8Array(teile[1]), isEvalSupported: false }).promise;
+    }).then(function (dok) {
+      if (meinLauf !== lauf) return;
+      dokument = dok;
+      return zeichne();
+    }).catch(function () {
+      leserInhalt.replaceChildren(meldung("Die Datei lässt sich hier gerade nicht anzeigen."
+        + (downloads ? " Mit „Drucken“ oben lässt sie sich trotzdem sichern und drucken." : "")));
+    });
+  }
+
+  function schliesse() {
+    lauf++;
+    leser.hidden = true;
+    document.body.style.overflow = "";
+    leserInhalt.replaceChildren();
+    if (dokument) { dokument.destroy(); dokument = null; }
+  }
+
+  /* PDF-Links (data-pdf) öffnen die PDF-Ansicht; Links auf HTML-Karten öffnen die Karte selbst. */
+  wurzel.addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-pdf]");
+    if (!a) return;
+    e.preventDefault();
+    var kachel = a.closest(".kachel");
+    var titel = kachel ? kachel.querySelector("h2").textContent : a.textContent;
+    var art = a.getAttribute("data-pdf");
+    var haupt = a.classList.contains("haupt");
+    oeffne(a.getAttribute("href"), haupt ? titel : titel + " – " + art,
+           haupt ? titel : titel + (art === "PDF" ? " – Rezeptkarte" : " – " + art));
+  });
+
+  /* Drucken: claude.ai erlaubt im Artefakt weder window.print() noch Dateien in neuen Tabs.
+     Die Funktion „downloads“ übergibt die PDF zum Sichern: In der Claude-App auf iPhone/iPad öffnet sich
+     das Teilen-Menü (dort „Drucken“), im Browser wird die PDF heruntergeladen und dort gedruckt.
+     Ohne diese Funktion bleibt der Knopf verborgen. */
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("downloads").then(function (d) { downloads = d; leserDrucken.hidden = !d; }, function () {});
+  }
+  leserDrucken.addEventListener("click", function () {
+    if (!downloads || !aktuell) return;
+    var ziel = aktuell;
+    var text = "⎙ Drucken";
+    var zurueck = function (hinweis) {
+      leserDrucken.textContent = hinweis || text;
+      leserDrucken.disabled = false;
+      if (hinweis) setTimeout(function () { leserDrucken.textContent = text; }, 2500);
+    };
+    leserDrucken.disabled = true;
+    leserDrucken.textContent = "Wird vorbereitet …";
+    fetch(ziel.href).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      var name = ziel.datei.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 120) || "Rezept";
+      return downloads.save({ filename: name + ".pdf", data: blob });
+    }).then(function () { zurueck(); }, function (f) {
+      var code = f && f.code;
+      if (code === "declined") return zurueck();
+      if (code === "rate_limited") return zurueck("Gleich noch einmal");
+      if (code === "host_unavailable") return zurueck("Hier nicht möglich");
+      zurueck("Ging nicht");
+    });
+  });
+  document.getElementById("leser-zu").addEventListener("click", schliesse);
+  document.getElementById("leser-groesser").addEventListener("click", function () {
+    if (stufe < STUFEN.length - 1) { stufe++; zeichne(); }
+  });
+  document.getElementById("leser-kleiner").addEventListener("click", function () {
+    if (stufe > 0) { stufe--; zeichne(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !leser.hidden) schliesse();
+  });
+
+  /* ---------- „Neues Rezept“ ----------
+     Zwei Wege: „Mit Claude erstellen“ (Claude liest Fotos, PDF oder Text, Fähigkeit sample) und „Karte anlegen“
+     (fertige Rezept-JSON aus dem Chat). Beide schreiben eine Karte in die Sammlung „karten“.
+     Fotos werden vor dem Hochladen als JPEG (höchstens 3000 px) neu gespeichert: Das dreht sie richtig herum,
+     macht aus HEIC ein lesbares Format und hält die Dateien klein. Ohne db und assets bleibt der Knopf verborgen. */
+  var eingangKnopf = document.getElementById("eingang-knopf");
+  var eingangFenster = document.getElementById("eingang");
+  var formular = document.getElementById("eingang-formular");
+  var wahl = { rezept: document.getElementById("eingang-rezept"), foto: document.getElementById("eingang-foto") };
+  var feldLink = document.getElementById("eingang-link");
+  var feldText = document.getElementById("eingang-text");
+  var senden = document.getElementById("eingang-senden");
+  var statusZeile = document.getElementById("eingang-status");
+  var db = null, speicher = null, sample = null, sampleGrenzen = null, laeuft = false;
+  var gewaehlt = { rezept: [], foto: [] };
+  var MAX_BILD = 3000, MAX_BYTES = 20 * 1024 * 1024, MAX_DATEIEN = 12;
+  var ID_MUSTER = /^[0-9a-f]{32}$/, SLUG_MUSTER = /^[a-z0-9][a-z0-9-]*$/;
+
+  /* db: die Karten; assets: Fotos/PDFs; sample: Claude liest Rohrezepte (Variante A).
+     Die erste Anfrage an Claude fragt einmal um Erlaubnis (claude.ai); use() allein fragt nicht. */
+  if (window.claude && typeof window.claude.use === "function") {
+    Promise.all([window.claude.use("db"), window.claude.use("assets")]).then(function (teile) {
+      db = teile[0]; speicher = teile[1];
+      if (!db) { kartenStand = "fertig"; anwenden(); return; }
+      beobachteKarten();
+      if (!speicher) return;
+      eingangKnopf.hidden = false;
+    }, function () { kartenStand = "fertig"; anwenden(); });
+    window.claude.use("sample").then(function (s) {
+      if (!s) return;
+      sample = s;
+      return s.limits().then(function (g) { sampleGrenzen = g || {}; }, function () { sampleGrenzen = {}; });
+    }).then(function () { pruefeSenden(); }, function () {});
+  }
+
+  function eingangAuf() {
+    eingangFenster.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function eingangZu() {
+    eingangFenster.hidden = true;
+    document.body.style.overflow = "";
+    eingangKnopf.focus();
+  }
+  eingangKnopf.addEventListener("click", eingangAuf);
+  document.getElementById("eingang-zu").addEventListener("click", eingangZu);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !eingangFenster.hidden) eingangZu();
+  });
+
+  function zeigeStatus(text, art) {
+    statusZeile.textContent = text || "";
+    if (art) statusZeile.setAttribute("data-art", art); else statusZeile.removeAttribute("data-art");
+  }
+  function istPdf(datei) { return datei.type === "application/pdf" || /\.pdf$/i.test(datei.name); }
+  /* Rezept-JSON einer Karte aus dem Chat (Skill rezeptkarte): „Karte anlegen“ macht daraus sofort eine Karte. */
+  function istJson(datei) { return datei.type === "application/json" || /\.json$/i.test(datei.name); }
+
+  /* Welcher Weg passt zur Auswahl?
+     - „karte“: eine Rezept-JSON aus dem Chat ist dabei → sofort als Karte anlegen (mit Foto und ggf. PDF).
+     - „claude“: Fotos/PDF/Text eines Rezepts und Claude ist hier verfügbar → Claude baut die Karte, man prüft sie.
+     - "": sonst (nur ein Link, nur ein Foto vom Gericht, Claude hier nicht verfügbar) → Knopf aus, Hinweis auf den Chat. */
+  function bilderMoeglich() { return !!(sampleGrenzen && sampleGrenzen.images && sampleGrenzen.images.maxCount); }
+  function weg() {
+    if (gewaehlt.rezept.some(function (g) { return istJson(g.datei); })) return "karte";
+    if (sample && (feldText.value.trim() || (gewaehlt.rezept.length && bilderMoeglich()))) return "claude";
+    return "";
+  }
+  var KNOPF = { karte: "Karte anlegen", claude: "Mit Claude erstellen", "": "Mit Claude erstellen" };
+  var CHAT_WEG = "Im Chat geht es immer: Rezept schicken und „mach daraus eine Rezeptkarte“ sagen.";
+  function pruefeSenden() {
+    var w = weg();
+    var etwas = gewaehlt.rezept.length || gewaehlt.foto.length || feldLink.value.trim() || feldText.value.trim();
+    senden.textContent = KNOPF[w];
+    senden.disabled = laeuft || !etwas || !w;
+    if (laeuft) return;
+    if (etwas && !w) {
+      zeigeStatus((!sample ? "„Mit Claude erstellen“ ist hier gerade nicht verfügbar."
+        : gewaehlt.rezept.length ? "Bilder lassen sich Claude hier nicht schicken. Rezepttext einfügen."
+        : "Claude braucht Fotos, eine PDF oder den Text des Rezepts; einen Link kann es hier nicht öffnen.") + " " + CHAT_WEG, "hinweis");
+    } else if (statusZeile.getAttribute("data-art") === "hinweis") {
+      zeigeStatus("");
+    }
+  }
+
+  function zeigeAuswahl(rolle) {
+    var box = document.getElementById("auswahl-" + rolle);
+    box.replaceChildren();
+    gewaehlt[rolle].forEach(function (g, i) {
+      var li = document.createElement("li");
+      li.className = "auswahl-teil";
+      if (istPdf(g.datei) || istJson(g.datei)) {
+        var p = document.createElement("span"); p.className = "auswahl-pdf"; p.textContent = istJson(g.datei) ? "JSON" : "PDF"; li.appendChild(p);
+      } else {
+        var img = document.createElement("img"); img.alt = ""; img.src = g.url; li.appendChild(img);
+      }
+      var name = document.createElement("span"); name.className = "auswahl-name"; name.textContent = g.datei.name;
+      li.appendChild(name);
+      var weg = document.createElement("button");
+      weg.type = "button"; weg.className = "auswahl-weg"; weg.textContent = "×";
+      weg.setAttribute("aria-label", g.datei.name + " entfernen");
+      weg.disabled = laeuft;
+      weg.addEventListener("click", function () {
+        URL.revokeObjectURL(g.url);
+        gewaehlt[rolle].splice(i, 1);
+        zeigeAuswahl(rolle);
+        pruefeSenden();
+      });
+      li.appendChild(weg);
+      box.appendChild(li);
+    });
+  }
+
+  function nimm(rolle) {
+    var dateien = Array.prototype.slice.call(wahl[rolle].files || []);
+    if (rolle === "foto" && dateien.length) {
+      gewaehlt.foto.forEach(function (g) { URL.revokeObjectURL(g.url); });
+      gewaehlt.foto = [];
+      dateien = dateien.slice(0, 1);
+    }
+    dateien.forEach(function (d) { gewaehlt[rolle].push({ datei: d, url: URL.createObjectURL(d) }); });
+    wahl[rolle].value = "";
+    zeigeStatus("");
+    zeigeAuswahl(rolle);
+    pruefeSenden();
+  }
+  wahl.rezept.addEventListener("change", function () { nimm("rezept"); });
+  wahl.foto.addEventListener("change", function () { nimm("foto"); });
+  feldLink.addEventListener("input", pruefeSenden);
+  feldText.addEventListener("input", pruefeSenden);
+
+  /* Foto über ein <img> laden (berücksichtigt die Drehung aus den Kameradaten) und als JPEG neu speichern. */
+  function bereite(datei, max) {
+    max = max || MAX_BILD;
+    if (istJson(datei)) {
+      if (datei.size > MAX_BYTES) return Promise.reject({ code: "zu_gross", name: datei.name });
+      return Promise.resolve({ blob: datei, typ: "application/json" });
+    }
+    if (istPdf(datei)) {
+      if (datei.size > MAX_BYTES) return Promise.reject({ code: "zu_gross", name: datei.name });
+      return Promise.resolve({ blob: datei, typ: "application/pdf" });
+    }
+    return new Promise(function (ok, nein) {
+      var url = URL.createObjectURL(datei);
+      var img = new Image();
+      img.onload = function () {
+        var f = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * f));
+        c.height = Math.max(1, Math.round(img.naturalHeight * f));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) {
+          if (b) ok({ blob: b, typ: "image/jpeg" }); else nein({ code: "bild", name: datei.name });
+        }, "image/jpeg", 0.88);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        if (/^image\/(jpeg|png|webp)$/.test(datei.type) && datei.size <= MAX_BYTES) ok({ blob: datei, typ: datei.type });
+        else nein({ code: "bild", name: datei.name });
+      };
+      img.src = url;
+    });
+  }
+
+  function fehlertext(f) {
+    if (f instanceof Error && window.console) console.error(f);   // unerwarteter Fehler: für die Fehlersuche festhalten
+    var code = f && f.code, name = f && f.name ? "„" + f.name + "“ " : "";
+    if (code === "zu_gross" || code === "too_large") return name + "ist zu groß (höchstens 20 MB).";
+    if (code === "bild") return name + "lässt sich nicht lesen. Bitte ein Foto (JPG) oder einen Screenshot wählen.";
+    if (code === "unsupported_type") return name + "hat ein Format, das der Speicher nicht annimmt.";
+    if (code === "quota_or_state" || code === "quota_exceeded") return "Der Speicher des Artefakts ist voll. Nicht mehr benötigte Karten löschen.";
+    if (code === "rate_limited" || code === "resource_exhausted") return "Gerade zu viele Anfragen. Gleich noch einmal versuchen.";
+    if (code === "store_unavailable" || code === "unavailable") return "Der Speicher ist gerade nicht erreichbar. Gleich noch einmal versuchen.";
+    if (code === "not_granted" || code === "revoked") return "Hochladen ist hier nicht erlaubt.";
+    return "Hat nicht geklappt" + (code ? " (" + code + ")" : "") + ". Bitte noch einmal versuchen.";
+  }
+
+  function sperren(an) {
+    laeuft = an;
+    wahl.rezept.disabled = an; wahl.foto.disabled = an;
+    feldLink.disabled = an; feldText.disabled = an;
+    zeigeAuswahl("rezept"); zeigeAuswahl("foto");
+    pruefeSenden();
+  }
+
+  function leeren() {
+    ["rezept", "foto"].forEach(function (r) {
+      gewaehlt[r].forEach(function (g) { URL.revokeObjectURL(g.url); });
+      gewaehlt[r] = [];
+    });
+    feldLink.value = ""; feldText.value = "";
+  }
+
+  formular.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (laeuft || senden.disabled) return;
+    var w = weg();
+    if (w === "karte") return legeKarteAn();
+    if (w === "claude") return starteEntwurf();
+  });
+
+  /* Eine Datei hochladen (Fotos vorher als JPEG neu gespeichert) → {id, name, typ, rolle, groesse}. */
+  function ladeHoch(datei, rolle) {
+    return bereite(datei).then(function (b) {
+      return speicher.upload(b.blob, { type: b.typ });
+    }).then(function (r) {
+      return { id: r.id, name: datei.name, typ: r.contentType, rolle: rolle, groesse: r.sizeBytes };
+    }, function (f) {
+      throw { code: f && f.code, name: datei.name };
+    });
+  }
+
+  function datum(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  /* =====================================================================================================
+     Karten aus der Datenbank (Sammlung „karten“) – das Artefakt ist die Bibliothek.
+     Ein Dokument (id = Slug): slug, rezept (Rezept-JSON nach references/rezept-format.md), foto {id, typ} | null,
+     pdf {id} | null, herkunft („chat“ | „claude-im-artefakt“), gesichert (nur für eine lokale Sicherung),
+     erstellt, aktualisiert, optional quelle_dateien [{id, name, typ, rolle}], link, text, fragen.
+     Die Kachel erscheint sofort.
+     ===================================================================================================== */
+  var dbHinweis = document.getElementById("db-hinweis");
+  var dbKarten = {}, dbGeladen = false;
+  var SONSTIGES = ["Sonstiges", "#5f5a52", "#3e3a34", "#f0eee9"];
+  var HERKUNFT = { chat: "Aus dem Chat", "claude-im-artefakt": "Mit Claude erstellt" };
+
+  function el(tag, klasse, text) {
+    var e = document.createElement(tag);
+    if (klasse) e.className = klasse;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  function wert(v) { return (typeof v === "string" || typeof v === "number") && String(v).trim() !== ""; }
+  function textListe(v) { return Array.isArray(v) ? v.filter(wert).map(function (t) { return String(t).trim(); }) : []; }
+  function katFarben(name) {
+    for (var i = 0; i < KAT_LISTE.length; i++) if (KAT_LISTE[i][0] === name) return KAT_LISTE[i];
+    for (var j = 0; j < KAT_LISTE.length; j++) if (KAT_LISTE[j][0] === "Sonstiges") return KAT_LISTE[j];
+    return SONSTIGES;
+  }
+  function hatAsset(a) { return !!(a && ID_MUSTER.test(String(a.id || ""))); }
+  function slugVon(text) {
+    var s = String(text || "").toLowerCase().normalize("NFC")
+      .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .normalize("NFKD").replace(/[^\x00-\x7f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return s || "rezept";
+  }
+  function freierSlug(s) {
+    var belegt = function (x) { return !!dbKarten[x]; };
+    if (!belegt(s)) return s;
+    for (var i = 2; i < 100; i++) if (!belegt(s + "-" + i)) return s + "-" + i;
+    return s + "-" + Date.now();
+  }
+
+  /* Rezept-JSON vereinheitlichen (Zahlen zu Text, Zutaten ohne Menge) und auf die Pflichtfelder prüfen. */
+  function normalisiere(r) {
+    if (!r || typeof r !== "object") return r;
+    if (r.portionen && r.portionen.anzahl !== undefined && r.portionen.anzahl !== null) r.portionen.anzahl = String(r.portionen.anzahl);
+    if (r.tags !== undefined) r.tags = textListe(r.tags);
+    if (Array.isArray(r.zutaten)) r.zutaten.forEach(function (g) {
+      if (g && Array.isArray(g.liste)) g.liste = g.liste.map(function (z) {
+        return Array.isArray(z) ? [z[0] === undefined || z[0] === null ? "" : String(z[0]), String(z[1] === undefined || z[1] === null ? "" : z[1])]
+          : ["", String(z)];
+      });
+    });
+    ["annahmen", "handschrift"].forEach(function (k) {
+      if (r[k] === undefined) return;
+      r[k] = Array.isArray(r[k]) ? textListe(r[k]) : textListe([r[k]]);
+      if (!r[k].length) delete r[k];
+    });
+    return r;
+  }
+  function pruefeRezept(r) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return "keine Rezept-Daten";
+    if (!wert(r.titel)) return "der Titel fehlt";
+    if (!wert(r.kategorie)) return "die Kategorie fehlt";
+    if (!r.portionen || !wert(r.portionen.anzahl)) return "die Portionen fehlen";
+    if (!Array.isArray(r.zutaten) || !r.zutaten.length || !r.zutaten.every(function (g) {
+      return g && Array.isArray(g.liste) && g.liste.length && g.liste.every(function (z) { return Array.isArray(z) && z.length === 2; });
+    })) return "die Zutaten fehlen oder haben ein falsches Format";
+    if (!Array.isArray(r.zubereitung) || !r.zubereitung.length || !r.zubereitung.every(function (a) {
+      return a && Array.isArray(a.schritte) && a.schritte.length && a.schritte.every(function (s) {
+        return typeof s === "string" || (Array.isArray(s) && s.length === 2);
+      });
+    })) return "die Zubereitung fehlt oder hat ein falsches Format";
+    return "";
+  }
+
+  /* ---------- Web-Ansicht aus der Rezept-JSON (wie .web in assets/vorlage.html) ---------- */
+  var SVG = "http://www.w3.org/2000/svg";
+  function icon(name) {
+    var s = document.createElementNS(SVG, "svg");
+    s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true");
+    var u = document.createElementNS(SVG, "use");
+    u.setAttribute("href", "#i-" + (/^(people|clock|leaf|hourglass)$/.test(name) ? name : "hourglass"));
+    s.appendChild(u);
+    return s;
+  }
+  function niveauIcon(stufe) {
+    var s = document.createElementNS(SVG, "svg");
+    s.setAttribute("class", "i"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    [[5, 15], [12, 10], [19, 5]].forEach(function (p, i) {
+      var pfad = document.createElementNS(SVG, "path");
+      pfad.setAttribute("d", "M" + p[0] + " 19V" + p[1]); pfad.setAttribute("stroke-width", "3");
+      if (i >= stufe) pfad.setAttribute("opacity", ".35");
+      s.appendChild(pfad);
+    });
+    return s;
+  }
+  function statusZelle(ic, w, label, haupt) {
+    var d = el("div", haupt ? "st main" : "st");
+    d.appendChild(ic);
+    var t = el("div");
+    t.appendChild(el("b", null, w));
+    t.appendChild(el("small", null, label));
+    d.appendChild(t);
+    return d;
+  }
+  function baueWeb(ziel, r, fotoUrl, titelId) {
+    var farben = katFarben(r.kategorie);
+    ziel.style.setProperty("--accent", farben[1]);
+    ziel.style.setProperty("--accent-ink", farben[2]);
+    ziel.style.setProperty("--accent-soft", farben[3]);
+    ziel.replaceChildren();
+    var foto = el("div", "w-foto");
+    if (fotoUrl) {
+      var img = el("img"); img.alt = ""; img.src = fotoUrl;
+      img.style.objectPosition = (r.foto && wert(r.foto.position)) ? String(r.foto.position) : "50% 50%";
+      img.onerror = function () { img.replaceWith(el("div", "leer", "Foto folgt")); };
+      foto.appendChild(img);
+    } else {
+      foto.appendChild(el("div", "leer", "Foto folgt"));
+    }
+    var schilder = el("div", "w-schilder");
+    schilder.appendChild(el("span", "w-pill", r.kategorie));
+    textListe(r.tags).forEach(function (t) { schilder.appendChild(el("span", "schild", t)); });
+    foto.appendChild(schilder);
+    ziel.appendChild(foto);
+
+    var kopf = el("header", "w-kopf");
+    var h1 = el("h1", null, r.titel);
+    if (titelId) h1.id = titelId;
+    kopf.appendChild(h1);
+    if (wert(r.untertitel)) kopf.appendChild(el("p", "sub", r.untertitel));
+    ziel.appendChild(kopf);
+
+    var p = r.portionen || {}, zeit = r.zeit || {};
+    var niveau = { einfach: 1, mittel: 2, anspruchsvoll: 3 }[r.niveau] ? r.niveau : "einfach";
+    var status = el("div", "w-status");
+    status.appendChild(statusZelle(icon("people"), p.anzahl, wert(p.einheit) ? p.einheit : "Portionen", true));
+    if (wert(zeit.wert)) status.appendChild(statusZelle(icon("clock"), zeit.wert, wert(zeit.label) ? zeit.label : "gesamt"));
+    status.appendChild(statusZelle(niveauIcon({ einfach: 1, mittel: 2, anspruchsvoll: 3 }[niveau]), niveau, "Niveau"));
+    if (r.extra && wert(r.extra.wert)) status.appendChild(statusZelle(icon(r.extra.icon), r.extra.wert, wert(r.extra.label) ? r.extra.label : ""));
+    if (wert(r.ernaehrung)) status.appendChild(statusZelle(icon("leaf"), r.ernaehrung, "Ernährung"));
+    ziel.appendChild(status);
+
+    var spalten = el("div", "w-spalten");
+    var zut = el("section", "w-zutaten");
+    zut.appendChild(el("h2", null, "Zutaten"));
+    r.zutaten.forEach(function (g) {
+      if (wert(g.gruppe)) zut.appendChild(el("h4", null, g.gruppe));
+      var ul = el("ul");
+      g.liste.forEach(function (z) {
+        var li = el("li");
+        li.appendChild(el("span", "amt", z[0]));
+        li.appendChild(el("span", null, z[1]));
+        ul.appendChild(li);
+      });
+      zut.appendChild(ul);
+    });
+    spalten.appendChild(zut);
+    var zub = el("section", "w-zubereitung");
+    zub.appendChild(el("h2", null, "Zubereitung"));
+    var ol = el("ol"), n = 0;
+    r.zubereitung.forEach(function (a) {
+      if (wert(a.abschnitt)) ol.appendChild(el("li", "phase", a.abschnitt));
+      a.schritte.forEach(function (s) {
+        n++;
+        var stich = Array.isArray(s) ? String(s[0] || "") : "", text = Array.isArray(s) ? String(s[1] || "") : String(s);
+        var li = el("li");
+        li.appendChild(el("span", "n", n));
+        var d = el("div");
+        if (stich) { d.appendChild(el("b", null, stich)); d.appendChild(document.createTextNode(" ")); }
+        d.appendChild(document.createTextNode(text));
+        li.appendChild(d);
+        ol.appendChild(li);
+      });
+    });
+    zub.appendChild(ol);
+    if (wert(r.tipp)) {
+      var tipp = el("div", "tip");
+      tipp.appendChild(el("strong", null, "Tipp"));
+      tipp.appendChild(document.createTextNode(String(r.tipp)));
+      zub.appendChild(tipp);
+    }
+    spalten.appendChild(zub);
+    ziel.appendChild(spalten);
+
+    var fuss = el("footer", "w-fuss");
+    fuss.appendChild(el("span", null, "Unsere Rezeptsammlung"));
+    fuss.appendChild(el("span", null, r.foto && wert(r.foto.nachweis) ? "Titelfoto: " + r.foto.nachweis : ""));
+    ziel.appendChild(fuss);
+  }
+
+  /* ---------- Kachel einer Datenbank-Karte ---------- */
+  function dbKachel(slug, x) {
+    var r = x.rezept, farben = katFarben(r.kategorie), tags = textListe(r.tags);
+    var a = el("article", "kachel");
+    a.style.setProperty("--k", farben[1]);
+    a.dataset.kat = r.kategorie;
+    a.dataset.tags = "|" + tags.join("|") + "|";
+    a.dataset.slug = slug;
+    a.dataset.art = "karte";
+    a.dataset.quelle = "db";
+    var zutaten = [];
+    r.zutaten.forEach(function (g) { g.liste.forEach(function (z) { zutaten.push(z[1]); }); });
+    a.dataset.suche = norm([r.titel, r.untertitel, r.kategorie, tags.join(" "), zutaten.join(" "), r.ernaehrung, r.quelle]
+      .filter(wert).join(" ")).replace(/\s+/g, " ").trim();
+    var bild = el("div", "bild");
+    if (hatAsset(x.foto)) {
+      var img = el("img"); img.alt = ""; img.loading = "lazy"; img.src = "/_blob/" + x.foto.id;
+      img.style.objectPosition = (r.foto && wert(r.foto.position)) ? String(r.foto.position) : "50% 50%";
+      img.onerror = function () { img.replaceWith(el("div", "platzhalter", "Foto folgt")); };
+      bild.appendChild(img);
+    } else {
+      bild.appendChild(el("div", "platzhalter", "Foto folgt"));
+    }
+    bild.appendChild(el("span", "art karte", "A5-Karte"));
+    if (tags.length) {
+      var ul = el("ul", "schilder");
+      tags.forEach(function (t) { ul.appendChild(el("li", null, t)); });
+      bild.appendChild(ul);
+    }
+    a.appendChild(bild);
+    var text = el("div", "text");
+    text.appendChild(el("p", "kat", r.kategorie));
+    var h2 = el("h2"), haupt = el("a", "haupt", r.titel);
+    haupt.href = "#karte/" + slug;
+    h2.appendChild(haupt);
+    text.appendChild(h2);
+    if (wert(r.untertitel)) text.appendChild(el("p", "notiz unter", r.untertitel));
+    var p = r.portionen || {}, meta = [(p.anzahl + " " + (p.einheit || "")).trim(), r.zeit && r.zeit.wert].filter(wert).join(" · ");
+    var q = el("p", "quelle", "Rezeptkarte A5" + (meta ? " · " + meta : ""));
+    text.appendChild(q);
+    var links = el("p", "links"), pl = el("a", null, hatAsset(x.pdf) ? "PDF" : "PDF fehlt noch");
+    pl.href = "#karte/" + slug + "/pdf";
+    links.appendChild(pl);
+    text.appendChild(links);
+    a.appendChild(text);
+    return a;
+  }
+
+  function katIndex(k) { var i = KAT_NAMEN.indexOf(k); return i < 0 ? 99 : i; }
+  function titelVon2(k) { var h = k.querySelector("h2"); return norm(h ? h.textContent : ""); }
+  function sortiereRaster() {
+    var ks = kachelListe();
+    ks.sort(function (a, b) {
+      var t1 = titelVon2(a), t2 = titelVon2(b);
+      return (katIndex(a.dataset.kat) - katIndex(b.dataset.kat)) || (t1 < t2 ? -1 : t1 > t2 ? 1 : 0);
+    });
+    ks.forEach(function (k) { raster.appendChild(k); });
+  }
+
+  var dbDocs = [];
+  function beobachteKarten() {
+    db.collection("karten").orderBy("erstellt", "desc").limit(300).onSnapshot(function (snap) {
+      dbGeladen = true;
+      if (!(snap.metadata && snap.metadata.fromCache && !snap.docs.length)) kartenStand = "fertig";
+      dbDocs = [];
+      snap.docs.forEach(function (d) {
+        var x;
+        try { x = JSON.parse(JSON.stringify(d.data() || {})); } catch (f) { return; }   // data() ist eingefroren: Kopie bearbeiten
+        dbDocs.push({ id: d.id, x: x });
+      });
+      zeichneDbKarten();
+    }, function () {
+      kartenStand = "fehler";
+      anwenden();
+      dbHinweis.textContent = "Die Karten lassen sich gerade nicht laden. Bitte die Seite später neu öffnen.";
+    });
+  }
+
+  /* Kacheln aus den zuletzt gelesenen Datenbank-Karten bauen, danach Mülleimer, Sortierung, Filter. */
+  function zeichneDbKarten() {
+    {
+      raster.querySelectorAll('.kachel[data-quelle="db"]').forEach(function (k) { k.remove(); });
+      dbKarten = {};
+      var ohnePdf = 0;
+      dbDocs.forEach(function (d) {
+        var x = d.x;
+        var slug = String(x.slug || d.id);
+        if (!SLUG_MUSTER.test(slug)) return;
+        normalisiere(x.rezept);
+        if (pruefeRezept(x.rezept)) return;
+        dbKarten[slug] = { id: d.id, x: x };
+        raster.appendChild(dbKachel(slug, x));
+        if (!hatAsset(x.pdf)) ohnePdf++;
+      });
+      setzeMuelleimer();
+      sortiereRaster();
+      baueFilter();
+      anwenden();
+      dbHinweis.textContent = !ohnePdf ? "" : (ohnePdf === 1 ? "1 Karte hat" : ohnePdf + " Karten haben")
+        + " noch kein PDF. Im Chat „Fehlende PDFs nachziehen“ sagen.";
+      if (offeneKarte) aktualisiereOffeneKarte();
+      pruefeHash();
+    }
+  }
+
+  /* ---------- Kartenansicht einer Datenbank-Karte (#karte/<slug>, #karte/<slug>/pdf) ---------- */
+  var kFenster = document.getElementById("karte-fenster");
+  var kInhalt = document.getElementById("karte-inhalt");
+  var kWeb = document.getElementById("karte-web");
+  var kPdf = document.getElementById("karte-pdf");
+  var kAktionen = document.getElementById("karte-aktionen");
+  var kHinweis = document.getElementById("karte-hinweis");
+  var kKnoepfe = Array.prototype.slice.call(kFenster.querySelectorAll("[data-kansicht]"));
+  var offeneKarte = null, kPdfDatei = null, kPdfLaedt = null, kPdfDok = null, kLauf = 0, kUhr = null;
+
+  function kMelde(text, bleibt) {
+    kHinweis.textContent = text || "";
+    clearTimeout(kUhr);
+    if (text && !bleibt) kUhr = setTimeout(function () { kHinweis.textContent = ""; }, 6000);
+  }
+  function aktuelleKarte() { return offeneKarte && dbKarten[offeneKarte.slug]; }
+  function pdfName(titel) {
+    return (String(titel).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 100) || "Rezept") + " – Rezeptkarte.pdf";
+  }
+
+  function infoBox(k) {
+    var x = k.x, r = x.rezept;
+    var box = el("div", "dbk-info");
+    var kopf = el("p");
+    kopf.appendChild(el("strong", null, HERKUNFT[x.herkunft] || "Rezeptkarte"));
+    kopf.appendChild(document.createTextNode((x.erstellt ? " · angelegt " + datum(x.erstellt) : "")
+      + (hatAsset(x.pdf) ? "" : " · Noch kein PDF: im Chat „Fehlende PDFs nachziehen“ sagen.")));
+    box.appendChild(kopf);
+    [["Annahmen", textListe(r.annahmen)], ["Handschrift übernommen", textListe(r.handschrift)], ["Offene Fragen", textListe(x.fragen)]].forEach(function (t) {
+      if (!t[1].length) return;
+      box.appendChild(el("p", null, t[0] + ":"));
+      var ul = el("ul");
+      t[1].forEach(function (s) { ul.appendChild(el("li", null, s)); });
+      box.appendChild(ul);
+    });
+    return box;
+  }
+
+  function zeichneKarte() {
+    var k = aktuelleKarte();
+    baueWeb(kWeb, k.x.rezept, hatAsset(k.x.foto) ? "/_blob/" + k.x.foto.id : "", "karte-titel");
+    kWeb.appendChild(infoBox(k));
+  }
+
+  function oeffneKarte(slug, ansicht) {
+    var neu = !offeneKarte || offeneKarte.slug !== slug;
+    if (neu) {
+      kLauf++;
+      if (kPdfDok) { kPdfDok.destroy(); kPdfDok = null; }
+      kPdfDatei = null; kPdfLaedt = null;
+      kPdf.replaceChildren();
+      offeneKarte = { slug: slug, ansicht: ansicht };
+      zeichneKarte();
+      kMelde("");
+    }
+    if (kFenster.hidden) {
+      kFenster.hidden = false;
+      document.body.style.overflow = "hidden";
+    }
+    setzeKAnsicht(ansicht);
+  }
+
+  function aktualisiereOffeneKarte() {
+    if (!dbKarten[offeneKarte.slug]) return;   // pruefeHash() schließt die Ansicht
+    zeichneKarte();
+    if (offeneKarte.ansicht === "pdf") setzeKAnsicht("pdf");
+  }
+
+  function setzeKAnsicht(ansicht) {
+    var k = aktuelleKarte();
+    if (!k) return;
+    var pdf = ansicht === "pdf";
+    offeneKarte.ansicht = ansicht;
+    kKnoepfe.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-kansicht") === ansicht ? "true" : "false"); });
+    kWeb.hidden = pdf;
+    kPdf.hidden = !pdf;
+    kAktionen.hidden = !(pdf && hatAsset(k.x.pdf));
+    try { history.replaceState(null, "", "#karte/" + offeneKarte.slug + (pdf ? "/pdf" : "")); } catch (f) { /* egal */ }
+    kInhalt.scrollTop = 0;
+    if (pdf) zeigeKartenPdf();
+  }
+
+  function ladeKartenPdf() {
+    var k = aktuelleKarte();
+    if (!kPdfLaedt) {
+      kPdfLaedt = fetch("/_blob/" + k.x.pdf.id).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.blob();
+      }).then(function (b) {
+        kPdfDatei = new File([b], pdfName(k.x.rezept.titel), { type: "application/pdf" });
+        return kPdfDatei;
+      });
+      kPdfLaedt.catch(function () { kPdfLaedt = null; });
+    }
+    return kPdfLaedt;
+  }
+
+  function zeigeKartenPdf() {
+    var k = aktuelleKarte();
+    if (!hatAsset(k.x.pdf)) {
+      kPdf.replaceChildren(el("p", null, "Für diese Karte gibt es noch kein PDF. Sag im Chat „Fehlende PDFs nachziehen“, dann erscheint es hier. Bis dahin gilt die Ansicht „Rezept“."));
+      return;
+    }
+    if (kPdf.querySelector("canvas")) return;
+    var meinLauf = ++kLauf;
+    kPdf.replaceChildren(el("p", null, "Lädt …"));
+    Promise.all([ladePdfjs(), ladeKartenPdf()]).then(function (t) {
+      return t[1].arrayBuffer().then(function (puffer) {
+        return t[0].getDocument({ data: new Uint8Array(puffer), isEvalSupported: false }).promise;
+      });
+    }).then(function (dok) {
+      if (meinLauf !== kLauf) { dok.destroy(); return; }
+      kPdfDok = dok;
+      kPdf.replaceChildren();
+      var breite = Math.min(kPdf.clientWidth - 16, 1400);
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var kette = Promise.resolve();
+      for (var n = 1; n <= dok.numPages; n++) {
+        (function (nr) {
+          kette = kette.then(function () {
+            if (meinLauf !== kLauf) return;
+            return dok.getPage(nr).then(function (seite) {
+              var basis = seite.getViewport({ scale: 1 });
+              var ansicht = seite.getViewport({ scale: breite / basis.width * dpr });
+              var c = document.createElement("canvas");
+              c.width = Math.floor(ansicht.width); c.height = Math.floor(ansicht.height);
+              c.style.width = Math.floor(ansicht.width / dpr) + "px";
+              c.setAttribute("role", "img");
+              c.setAttribute("aria-label", "PDF-Karte, Seite " + nr + " von " + dok.numPages);
+              kPdf.appendChild(c);
+              return seite.render({ canvasContext: c.getContext("2d"), viewport: ansicht }).promise;
+            });
+          });
+        })(n);
+      }
+      return kette;
+    }).catch(function () {
+      if (meinLauf !== kLauf) return;
+      kPdf.replaceChildren(el("p", null, "Die PDF-Karte lässt sich hier gerade nicht anzeigen. Mit „Drucken“ oben lässt sie sich trotzdem sichern."));
+    });
+  }
+
+  function schliesseKarte() {
+    kLauf++;
+    kFenster.hidden = true;
+    document.body.style.overflow = "";
+    offeneKarte = null;
+    if (kPdfDok) { kPdfDok.destroy(); kPdfDok = null; }
+    kPdf.replaceChildren();
+    kWeb.replaceChildren();
+    if (/^#karte\//.test(location.hash)) {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (f) { location.hash = ""; }
+    }
+  }
+
+  function pruefeHash() {
+    pruefeAnleitung();
+    var m = /^#karte\/([a-z0-9][a-z0-9-]*)(\/pdf)?$/.exec(location.hash);
+    if (!m) { if (!kFenster.hidden) schliesseKarte(); return; }
+    if (dbKarten[m[1]]) oeffneKarte(m[1], m[2] ? "pdf" : "rezept");
+    else if (dbGeladen && !kFenster.hidden) schliesseKarte();
+  }
+  window.addEventListener("hashchange", pruefeHash);
+
+  kKnoepfe.forEach(function (b) {
+    b.addEventListener("click", function () { if (offeneKarte) setzeKAnsicht(b.getAttribute("data-kansicht")); });
+  });
+  document.getElementById("karte-zu").addEventListener("click", schliesseKarte);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !kFenster.hidden) schliesseKarte();
+  });
+
+  /* Drucken: PDF über „downloads“ übergeben (Teilen-Menü in der Claude-App, Download im Browser). */
+  function kSichern() {
+    kMelde("Wird vorbereitet …", true);
+    return Promise.all([downloads, kPdfDatei || ladeKartenPdf()]).then(function (t) {
+      if (!t[0]) throw { code: "unavailable" };
+      return t[0].save({ filename: t[1].name, data: t[1] });
+    }).then(function () { kMelde(""); }, function (f) {
+      var code = f && f.code;
+      if (code === "declined") return kMelde("");
+      if (code === "unavailable" || code === "host_unavailable") return kMelde("Hier nicht möglich.");
+      if (code === "rate_limited") return kMelde("Gleich noch einmal versuchen.");
+      kMelde("Ging nicht – bitte noch einmal versuchen.");
+    });
+  }
+  document.getElementById("karte-drucken").addEventListener("click", kSichern);
+  document.getElementById("karte-teilen").addEventListener("click", function () {
+    var teile = function (datei) {
+      if (!(navigator.canShare && navigator.share && navigator.canShare({ files: [datei] }))) return kSichern();
+      return navigator.share({ files: [datei], title: datei.name.replace(/\.pdf$/, "") }).catch(function (f) {
+        if (f && f.name === "AbortError") return;
+        return kSichern();
+      });
+    };
+    if (kPdfDatei) return teile(kPdfDatei);      // direkt im Klick, sonst lehnt der Browser das Teilen-Menü ab
+    kMelde("Wird vorbereitet …", true);
+    ladeKartenPdf().then(function (d) { kMelde(""); return teile(d); }, kSichern);
+  });
+
+  /* ---------- Löschen ----------
+     Mülleimer auf jeder Karten-Kachel, „Löschen“ in der Leiste der Kartenansicht. Vorher eine Bestätigung mit dem
+     Titel, danach einige Sekunden „Rückgängig“: Dokument, Foto, PDF und Quelldateien sind sofort weg, die Seite hält
+     Kopien im Speicher und lädt sie bei „Rückgängig“ neu hoch. */
+  var loeschDialog = document.getElementById("loesch-dialog");
+  var ldTitel = document.getElementById("loesch-titel");
+  var ldText = document.getElementById("loesch-text");
+  var ldJa = document.getElementById("loesch-ja");
+  var ldNein = document.getElementById("loesch-nein");
+  var toast = document.getElementById("rueckgaengig");
+  var toastText = document.getElementById("rueckgaengig-text");
+  var toastKnopf = document.getElementById("rueckgaengig-knopf");
+  var loeschZiel = null, toastAktion = null, toastUhr = null;
+  var RUECKGAENGIG_MS = 7000;
+
+  function muellIcon() {
+    var s = document.createElementNS(SVG, "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+    var pfad = document.createElementNS(SVG, "path");
+    pfad.setAttribute("d", "M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3");
+    s.appendChild(pfad);
+    return s;
+  }
+  function setzeMuelleimer() {
+    if (!db) return;
+    raster.querySelectorAll(".kachel[data-slug]").forEach(function (k) {
+      if (k.querySelector(".weg-kachel")) return;
+      var bild = k.querySelector(".bild");
+      if (!bild) return;
+      var titel = (k.querySelector("h2") || {}).textContent || "";
+      var b = el("button", "weg-kachel");
+      b.type = "button"; b.title = "Löschen";
+      b.setAttribute("aria-label", "„" + titel.trim() + "“ löschen");
+      b.appendChild(muellIcon());
+      b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); frageLoeschen(k.dataset.slug); });
+      bild.appendChild(b);
+    });
+  }
+  function frageLoeschen(slug) {
+    if (!db || !SLUG_MUSTER.test(String(slug || ""))) return;
+    var dbk = dbKarten[slug];
+    if (!dbk) return;
+    var titel = String(dbk.x.rezept.titel);
+    loeschZiel = { slug: slug, titel: titel, art: "db" };
+    ldTitel.textContent = "„" + titel + "“ löschen?";
+    ldText.textContent = "Karte, Foto und PDF werden gelöscht. Ein paar Sekunden lang lässt sich das rückgängig machen.";
+    loeschDialog.hidden = false;
+    ldNein.focus();
+  }
+  function schliesseDialog() { loeschDialog.hidden = true; loeschZiel = null; }
+
+  function zeigeToast(text, rueck, endgueltig) {
+    if (toastAktion) { var alt = toastAktion; toastAktion = null; alt.endgueltig(); }
+    clearTimeout(toastUhr);
+    toastAktion = { rueck: rueck, endgueltig: endgueltig };
+    toastText.textContent = text;
+    toastKnopf.hidden = false; toastKnopf.disabled = false;
+    toast.hidden = false;
+    toastUhr = setTimeout(function () {
+      var a = toastAktion; toastAktion = null; toast.hidden = true;
+      if (a) a.endgueltig();
+    }, RUECKGAENGIG_MS);
+  }
+  function kurzMeldung(text) {
+    clearTimeout(toastUhr);
+    toastText.textContent = text; toastKnopf.hidden = true; toast.hidden = false;
+    toastUhr = setTimeout(function () { toast.hidden = true; }, 3500);
+  }
+  toastKnopf.addEventListener("click", function () {
+    var a = toastAktion;
+    if (!a) return;
+    toastAktion = null;
+    clearTimeout(toastUhr);
+    toastKnopf.disabled = true;
+    Promise.resolve().then(a.rueck).then(function () { kurzMeldung("Wiederhergestellt."); },
+      function () { kurzMeldung("Rückgängig ging nicht."); });
+  });
+  window.addEventListener("pagehide", function () {
+    if (toastAktion) { var a = toastAktion; toastAktion = null; a.endgueltig(); }
+  });
+
+  function loescheJetzt() {
+    var z = loeschZiel;
+    schliesseDialog();
+    if (!z) return;
+    if (offeneKarte && offeneKarte.slug === z.slug) schliesseKarte();
+    if (z.art === "db") {
+      var k = dbKarten[z.slug];
+      if (!k) return;
+      var kopie = JSON.parse(JSON.stringify(k.x)), docId = k.id;
+      var ids = [k.x.foto, k.x.pdf].concat(Array.isArray(k.x.quelle_dateien) ? k.x.quelle_dateien : [])
+        .filter(hatAsset).map(function (a) { return a.id; });
+      // Foto, PDF und Quellen werden gleich mit gelöscht (nicht erst nach dem Rückgängig-Fenster: schließt
+      // die Seite vorher, ginge das sonst verloren). Für „Rückgängig“ hält die Seite Kopien im Speicher.
+      var kopien = null;
+      var vorher = speicher && ids.length
+        ? Promise.all(ids.map(function (id) {
+            return fetch("/_blob/" + id).then(function (r) { if (!r.ok) throw new Error("fehlt"); return r.blob(); });
+          })).then(function (b) { kopien = b; }, function () { kopien = null; })
+        : Promise.resolve();
+      vorher.then(function () { return db.collection("karten").doc(docId).delete(); }).then(function () {
+        var sofort = !!(speicher && kopien);
+        if (sofort) ids.forEach(function (id) { speicher.delete(id).catch(function () {}); });
+        zeigeToast("„" + z.titel + "“ gelöscht.",
+          function () {
+            if (!sofort) return db.collection("karten").doc(docId).set(kopie);
+            return Promise.all(kopien.map(function (b) {
+              var typ = String(b.type || "").split(";")[0];
+              return speicher.upload(b, typ ? { type: typ } : undefined);
+            })).then(function (neu) {
+              var tausch = {};
+              ids.forEach(function (id, i) { tausch[id] = neu[i].id; });
+              [kopie.foto, kopie.pdf].concat(Array.isArray(kopie.quelle_dateien) ? kopie.quelle_dateien : [])
+                .forEach(function (a) { if (hatAsset(a) && tausch[a.id]) a.id = tausch[a.id]; });
+              return db.collection("karten").doc(docId).set(kopie);
+            });
+          },
+          function () { if (!sofort && speicher) ids.forEach(function (id) { speicher.delete(id).catch(function () {}); }); });
+      }, function () { kurzMeldung("Löschen ging nicht – bitte noch einmal versuchen."); });
+      return;
+    }
+  }
+
+  ldJa.addEventListener("click", loescheJetzt);
+  ldNein.addEventListener("click", schliesseDialog);
+  loeschDialog.addEventListener("click", function (e) { if (e.target === loeschDialog) schliesseDialog(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !loeschDialog.hidden) schliesseDialog(); });
+  document.getElementById("karte-loeschen").addEventListener("click", function () { if (offeneKarte) frageLoeschen(offeneKarte.slug); });
+
+  /* ---------- Weg „karte“: Rezept-JSON aus dem Chat (Skill in der Claude-App) sofort als Karte ---------- */
+  function legeKarteAn() {
+    var jsons = gewaehlt.rezept.filter(function (g) { return istJson(g.datei); });
+    if (jsons.length > 1) { zeigeStatus("Bitte eine Karte nach der anderen anlegen (eine JSON-Datei).", "fehler"); return; }
+    var bilder = gewaehlt.foto.concat(gewaehlt.rezept.filter(function (g) { return !istJson(g.datei) && !istPdf(g.datei); }));
+    var pdfs = gewaehlt.rezept.filter(function (g) { return istPdf(g.datei); });
+    var rezept, slug, hoch = [], name = jsons[0].datei.name;
+    sperren(true);
+    zeigeStatus("Liest die Karte …");
+    jsons[0].datei.text().then(function (t) {
+      var j;
+      try { j = JSON.parse(t); } catch (f) { throw { code: "json", text: "die Datei ist kein gültiges JSON" }; }
+      rezept = normalisiere(j && j.rezept && !j.titel ? j.rezept : j);
+      var fehler = pruefeRezept(rezept);
+      if (fehler) throw { code: "json", text: fehler };
+      slug = freierSlug(slugVon(rezept.titel));
+      var kette = Promise.resolve();
+      if (bilder[0]) kette = kette.then(function () {
+        zeigeStatus("Lädt das Foto hoch …");
+        return ladeHoch(bilder[0].datei, "foto").then(function (h) { hoch.push(h); });
+      });
+      if (pdfs[0]) kette = kette.then(function () {
+        zeigeStatus("Lädt das PDF hoch …");
+        return ladeHoch(pdfs[0].datei, "pdf").then(function (h) { hoch.push(h); });
+      });
+      return kette;
+    }).then(function () {
+      zeigeStatus("Wird eingetragen …");
+      var foto = hoch.filter(function (h) { return h.rolle === "foto"; })[0];
+      var pdf = hoch.filter(function (h) { return h.rolle === "pdf"; })[0];
+      var jetzt = new Date().toISOString();
+      return db.collection("karten").doc(slug).set({
+        slug: slug, rezept: rezept, foto: foto ? { id: foto.id, typ: foto.typ } : null, pdf: pdf ? { id: pdf.id } : null,
+        herkunft: "chat", gesichert: false, erstellt: jetzt, aktualisiert: jetzt, datei: name
+      });
+    }).then(function () {
+      leeren();
+      sperren(false);
+      zeigeStatus("Karte „" + rezept.titel + "“ angelegt.", "ok");
+      eingangZu();
+      location.hash = "#karte/" + slug;
+    }, function (f) {
+      hoch.forEach(function (h) { speicher.delete(h.id).catch(function () {}); });
+      sperren(false);
+      zeigeStatus(f && f.code === "json" ? "Das ist keine Rezeptkarte: " + f.text + "." : fehlertext(f), "fehler");
+    });
+  }
+
+  /* ---------- Weg „claude“ (Variante A): Claude liest Fotos/PDF/Text und baut die Rezept-JSON ----------
+     Auftrag und Regeln: references/artefakt-auftrag.md (von baue_seite.py in die Seite gelegt).
+     Man sieht die Karte vor dem Speichern, kann korrigieren lassen oder die Daten von Hand ändern. */
+  var eBox = document.getElementById("entwurf");
+  var eFortschritt = document.getElementById("entwurf-fortschritt");
+  var eStatus = document.getElementById("entwurf-status");
+  var eFragen = document.getElementById("entwurf-fragen");
+  var eVorschau = document.getElementById("entwurf-vorschau");
+  var eWerkzeug = document.getElementById("entwurf-werkzeug");
+  var eKorrektur = document.getElementById("entwurf-korrektur");
+  var eJson = document.getElementById("entwurf-json");
+  var eLaufend = document.getElementById("entwurf-laufend");
+  var eSpeichern = document.getElementById("entwurf-speichern");
+  var eTitel = document.getElementById("entwurf-titel");
+  var entwurf = null;
+
+  function eMelde(text, art) {
+    eStatus.textContent = text || "";
+    if (art) eStatus.setAttribute("data-art", art); else eStatus.removeAttribute("data-art");
+  }
+  function zeigeEntwurf(an) {
+    formular.hidden = an;
+    eBox.hidden = !an;
+    if (!an) { eVorschau.hidden = true; eVorschau.replaceChildren(); eFragen.replaceChildren(); eWerkzeug.hidden = true; eMelde(""); eFortschritt.textContent = ""; }
+  }
+  function zurueckZumFormular(text, art) {
+    if (entwurf && entwurf.steuerung) entwurf.steuerung.abort();
+    entwurf = null;
+    zeigeEntwurf(false);
+    sperren(false);
+    zeigeStatus(text || "", art);
+  }
+  function vorhandeneTags() {
+    var t = {};
+    textListe(daten.tags).forEach(function (x) { t[x] = true; });
+    kachelListe().forEach(function (k) { k.dataset.tags.split("|").filter(Boolean).forEach(function (x) { t[x] = true; }); });
+    return Object.keys(t).sort();
+  }
+
+  function pdfSeitenAlsBilder(datei, max) {
+    return Promise.all([ladePdfjs(), datei.arrayBuffer()]).then(function (t) {
+      return t[0].getDocument({ data: new Uint8Array(t[1]), isEvalSupported: false }).promise;
+    }).then(function (dok) {
+      var anzahl = Math.min(dok.numPages, max), bilder = [], kette = Promise.resolve();
+      for (var i = 1; i <= anzahl; i++) {
+        (function (nr) {
+          kette = kette.then(function () {
+            return dok.getPage(nr).then(function (seite) {
+              var b = seite.getViewport({ scale: 1 });
+              var v = seite.getViewport({ scale: 1800 / Math.max(b.width, b.height) });
+              var c = document.createElement("canvas");
+              c.width = Math.floor(v.width); c.height = Math.floor(v.height);
+              var ctx = c.getContext("2d");
+              ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+              return seite.render({ canvasContext: ctx, viewport: v }).promise.then(function () {
+                return new Promise(function (ok) { c.toBlob(function (bl) { if (bl) bilder.push(bl); ok(); }, "image/jpeg", 0.88); });
+              });
+            });
+          });
+        })(i);
+      }
+      return kette.then(function () { var rest = dok.numPages - anzahl; dok.destroy(); return { bilder: bilder, rest: rest }; });
+    });
+  }
+  function bilderFuerClaude(teile) {
+    var max = bilderMoeglich() ? sampleGrenzen.images.maxCount : 0;
+    var blobs = [], weg = [], kette = Promise.resolve();
+    teile.forEach(function (g) {
+      kette = kette.then(function () {
+        if (blobs.length >= max) { weg.push(g.datei.name); return; }
+        if (istPdf(g.datei)) {
+          return pdfSeitenAlsBilder(g.datei, max - blobs.length).then(function (s) {
+            blobs.push.apply(blobs, s.bilder);
+            if (s.rest) weg.push(g.datei.name + " (" + s.rest + " Seiten)");
+          });
+        }
+        return bereite(g.datei, 1800).then(function (b) { blobs.push(b.blob); });
+      });
+    });
+    return kette.then(function () { return { blobs: blobs, weg: weg }; });
+  }
+  function baueAuftrag(e) {
+    var teile = [String(daten.auftrag || "")];
+    teile.push("Kategorien: " + KAT_NAMEN.join(" · "));
+    teile.push("Vorhandene Tags: " + vorhandeneTags().join(", "));
+    teile.push(e.bilder.length ? "Bilder: " + e.bilder.length + " (Fotos, Screenshots oder PDF-Seiten des Rezepts, in dieser Reihenfolge)." : "Bilder: keine.");
+    if (e.text) teile.push("Text und Hinweise zum Rezept:\n\"\"\"\n" + e.text.slice(0, 30000) + "\n\"\"\"");
+    if (e.link) teile.push("Link (nur zur Information, nicht abrufbar): " + e.link);
+    return teile.join("\n\n");
+  }
+
+  function starteEntwurf() {
+    var link = feldLink.value.trim(), text = feldText.value.trim();
+    if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
+    sperren(true);
+    zeigeStatus("Bereitet die Bilder vor …");
+    bilderFuerClaude(gewaehlt.rezept.filter(function (g) { return !istJson(g.datei); })).then(function (b) {
+      if (!b.blobs.length && !text) throw { code: "nichts" };
+      entwurf = { bilder: b.blobs, link: link, text: text, antwort: null, rezept: null, steuerung: null };
+      entwurf.auftrag = baueAuftrag(entwurf);
+      zeigeStatus("");
+      zeigeEntwurf(true);
+      if (b.weg.length) eMelde("Nicht mitgeschickt (zu viele Bilder auf einmal): " + b.weg.join(", "));
+      frageClaude(entwurf.auftrag);
+    }).catch(function (f) {
+      zurueckZumFormular(f && f.code === "nichts" ? "Claude braucht Fotos, eine PDF oder Text des Rezepts." : fehlertext(f), "fehler");
+    });
+  }
+
+  var SAMPLE_FEHLER = {
+    not_granted: "Claude darf hier nicht gefragt werden (Erlaubnis abgelehnt). " + CHAT_WEG,
+    rate_limited: "Gerade zu viele Anfragen oder die Nutzungsgrenze ist erreicht. Später noch einmal versuchen. " + CHAT_WEG,
+    invalid_json: "Claudes Antwort war unvollständig. Bitte noch einmal versuchen.",
+    images_unavailable: "Bilder lassen sich Claude hier nicht schicken. Rezepttext einfügen. " + CHAT_WEG,
+    image_rejected: "Ein Bild wurde nicht angenommen. Bitte ein Foto (JPG) oder einen Screenshot wählen.",
+    prompt_too_large: "Zu viel auf einmal. Bitte weniger Text oder Bilder schicken.",
+    refused: "Claude hat die Anfrage abgelehnt."
+  };
+  function frageClaude(eingabe) {
+    var steuerung = new AbortController();
+    entwurf.steuerung = steuerung;
+    eWerkzeug.hidden = true;
+    eLaufend.hidden = false;
+    eTitel.textContent = "Claude liest das Rezept";
+    eFortschritt.textContent = "Claude liest das Rezept … das dauert meist ein bis zwei Minuten.";
+    var stufen = sampleGrenzen && Array.isArray(sampleGrenzen.modelTiers) ? sampleGrenzen.modelTiers : null;
+    var optionen = {
+      signal: steuerung.signal,
+      modelTier: !stufen || stufen.indexOf("complex") >= 0 ? "complex" : "default",
+      onText: function () { if (entwurf && entwurf.steuerung === steuerung) eFortschritt.textContent = "Claude schreibt die Karte …"; }
+    };
+    if (entwurf.bilder.length) optionen.images = entwurf.bilder;
+    sample.json(eingabe, optionen).then(function (antwort) {
+      if (!entwurf || entwurf.steuerung !== steuerung) return;
+      eFortschritt.textContent = "";
+      eLaufend.hidden = true;
+      zeigeAntwort(antwort);
+    }, function (f) {
+      if (!entwurf || entwurf.steuerung !== steuerung) return;
+      var code = f && f.code;
+      if (code === "cancelled" || code === "aborted") return zurueckZumFormular("Abgebrochen. Die Auswahl ist noch da.");
+      if (code === "not_granted") { sample = null; }   // Erlaubnis abgelehnt: für diesen Besuch nicht mehr anbieten
+      zurueckZumFormular(SAMPLE_FEHLER[code] || ("Claude war gerade nicht erreichbar" + (code ? " (" + code + ")" : "") + ". Bitte noch einmal versuchen."), "fehler");
+    });
+  }
+
+  function zeigeVorschau(r) {
+    var art = el("article", "dbk");
+    var foto = gewaehlt.foto[0];
+    baueWeb(art, r, foto ? foto.url : "", null);
+    eVorschau.replaceChildren(art);
+    eVorschau.hidden = false;
+  }
+  function zeigeAntwort(a) {
+    if (!a || typeof a !== "object" || a.ok === false || !a.rezept) {
+      zurueckZumFormular("Claude hat kein Rezept erkannt" + (a && wert(a.grund) ? ": " + a.grund : ".")
+        + " " + CHAT_WEG, "fehler");
+      return;
+    }
+    var r = normalisiere(a.rezept);
+    delete r.foto;
+    entwurf.antwort = a;
+    entwurf.rezept = r;
+    eFragen.replaceChildren();
+    textListe(a.fragen).forEach(function (q) { eFragen.appendChild(el("li", null, q)); });
+    eJson.value = JSON.stringify(r, null, 2);
+    var fehler = pruefeRezept(r);
+    if (!fehler) zeigeVorschau(r); else { eVorschau.hidden = true; eVorschau.replaceChildren(); }
+    eWerkzeug.hidden = false;
+    eTitel.textContent = "Entwurf prüfen";
+    eSpeichern.disabled = !!fehler;
+    eMelde(fehler ? "Die Daten sind unvollständig (" + fehler + "). Bitte mit einer Korrektur neu lesen lassen."
+      : "Bitte prüfen, vor allem Mengen, Zeiten und Temperaturen. Dann speichern.", fehler ? "fehler" : null);
+  }
+
+  var jsonUhr = null;
+  eJson.addEventListener("input", function () {
+    clearTimeout(jsonUhr);
+    jsonUhr = setTimeout(function () {
+      if (!entwurf) return;
+      var r;
+      try { r = normalisiere(JSON.parse(eJson.value)); } catch (f) { eSpeichern.disabled = true; eMelde("Die Daten sind gerade kein gültiges JSON.", "fehler"); return; }
+      var fehler = pruefeRezept(r);
+      eSpeichern.disabled = !!fehler;
+      if (fehler) { eMelde("Unvollständig: " + fehler + ".", "fehler"); return; }
+      entwurf.rezept = r;
+      zeigeVorschau(r);
+      eMelde("Von Hand geändert. Vorschau aktualisiert.");
+    }, 400);
+  });
+
+  document.getElementById("entwurf-stopp").addEventListener("click", function () { zurueckZumFormular("Abgebrochen. Die Auswahl ist noch da."); });
+  document.getElementById("entwurf-verwerfen").addEventListener("click", function () { zurueckZumFormular("Entwurf verworfen. Die Auswahl ist noch da."); });
+  document.getElementById("entwurf-nochmal").addEventListener("click", function () {
+    if (!entwurf || !entwurf.rezept) return;
+    var k = eKorrektur.value.trim();
+    if (!k) { eMelde("Bitte zuerst die Korrektur eintragen.", "fehler"); eKorrektur.focus(); return; }
+    eKorrektur.value = "";
+    eMelde("");
+    frageClaude([
+      { role: "user", content: entwurf.auftrag },
+      { role: "assistant", content: JSON.stringify({ ok: true, rezept: entwurf.rezept, fragen: textListe(entwurf.antwort && entwurf.antwort.fragen) }) },
+      { role: "user", content: "Korrektur: " + k + "\n\nÜbernimm die Korrektur, lass alles andere unverändert und antworte wieder nur mit dem JSON-Objekt im selben Format." }
+    ]);
+  });
+
+  eSpeichern.addEventListener("click", function () {
+    if (!entwurf || !entwurf.rezept || pruefeRezept(entwurf.rezept)) return;
+    var r = JSON.parse(JSON.stringify(entwurf.rezept));
+    var foto = gewaehlt.foto[0], quellen = gewaehlt.rezept.filter(function (g) { return !istJson(g.datei); });
+    var slug = freierSlug(slugVon(r.titel)), hoch = [], fragen = textListe(entwurf.antwort && entwurf.antwort.fragen);
+    var schritte = (foto ? 1 : 0) + quellen.length, nr = 0;
+    eSpeichern.disabled = true;
+    eWerkzeug.querySelectorAll("button, textarea").forEach(function (b) { b.disabled = true; });
+    var kette = Promise.resolve();
+    if (foto) kette = kette.then(function () {
+      eMelde("Lädt " + (++nr) + " von " + schritte + " hoch …");
+      return ladeHoch(foto.datei, "foto").then(function (h) { hoch.push(h); });
+    });
+    quellen.forEach(function (g) {
+      kette = kette.then(function () {
+        eMelde("Lädt " + (++nr) + " von " + schritte + " hoch …");
+        return ladeHoch(g.datei, "rezept").then(function (h) { hoch.push(h); });
+      });
+    });
+    kette.then(function () {
+      eMelde("Wird gespeichert …");
+      var f = hoch.filter(function (h) { return h.rolle === "foto"; })[0];
+      if (f) r.foto = { nachweis: "Eigenes Foto" };
+      var jetzt = new Date().toISOString();
+      return db.collection("karten").doc(slug).set({
+        slug: slug, rezept: r, foto: f ? { id: f.id, typ: f.typ } : null, pdf: null,
+        herkunft: "claude-im-artefakt", gesichert: false, erstellt: jetzt, aktualisiert: jetzt,
+        quelle_dateien: hoch.filter(function (h) { return h.rolle === "rezept"; }),
+        link: entwurf.link, text: entwurf.text, fragen: fragen
+      });
+    }).then(function () {
+      var titel = r.titel;
+      entwurf = null;
+      leeren();
+      zeigeEntwurf(false);
+      sperren(false);
+      zeigeStatus("Karte „" + titel + "“ gespeichert.", "ok");
+      eingangZu();
+      location.hash = "#karte/" + slug;
+    }, function (f) {
+      hoch.forEach(function (h) { speicher.delete(h.id).catch(function () {}); });
+      eWerkzeug.querySelectorAll("button, textarea").forEach(function (b) { b.disabled = false; });
+      eSpeichern.disabled = false;
+      eMelde(fehlertext(f), "fehler");
+    });
+  });
+
+  /* ---------- Anleitung (#anleitung) ----------
+     Öffnet sich über den Knopf „Anleitung“, den Link im leeren Zustand oder einen Link mit #anleitung. */
+  var anleitung = document.getElementById("anleitung");
+  function pruefeAnleitung() {
+    if (!anleitung) return;
+    var auf = location.hash === "#anleitung";
+    if (auf === !anleitung.hidden) return;
+    anleitung.hidden = !auf;
+    document.body.style.overflow = auf ? "hidden" : "";
+    if (auf) document.getElementById("anleitung-inhalt").scrollTop = 0;
+  }
+  function schliesseAnleitung() {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (f) { location.hash = ""; }
+    pruefeAnleitung();
+  }
+  document.getElementById("anleitung-zu").addEventListener("click", schliesseAnleitung);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && anleitung && !anleitung.hidden) schliesseAnleitung(); });
+
+  pruefeHash();
+})();
+</script>

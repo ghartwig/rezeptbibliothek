@@ -1,0 +1,11 @@
+{
+  "name": "rezeptbibliothek",
+  "owner": { "name": "ghartwig" },
+  "plugins": [
+    {
+      "name": "rezeptbibliothek",
+      "source": "./plugins/rezeptbibliothek",
+      "description": "A5-Rezeptkarten und eine eigene, private Rezeptbibliothek als Artefakt in Claude."
+    }
+  ]
+}
