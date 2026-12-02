@@ -56,11 +56,18 @@ Bildwerkzeug, das bei dir verbunden ist (die Kosten nennt Claude vorher). Woher 
 
 ## Updates
 
+Beide Befehle nacheinander, jeden einzeln:
+
 ```
 /plugin marketplace update rezeptbibliothek
 ```
 
-Danach eine neue Sitzung starten. Bringt ein Update eine neue Fassung der Bibliotheksseite, im Chat
+```
+/plugin update rezeptbibliothek@rezeptbibliothek
+```
+
+Der erste holt den neuen Stand der Quelle, erst der zweite bringt das Plugin auf die neue Fassung. Danach eine neue
+Sitzung starten. Bringt ein Update eine neue Fassung der Bibliotheksseite, im Chat
 „Rezeptbibliothek aktualisieren“ sagen.
 
 ## Was wo liegt
@@ -87,5 +94,5 @@ Die Skripte brauchen nur Python 3 (Standardbibliothek); für das PDF muss Chrome
 ## Pflege
 
 Jede Änderung, die bei allen ankommen soll: `version` in `plugins/rezeptbibliothek/.claude-plugin/plugin.json`
-hochzählen, committen, pushen. Ohne neue Version holt `/plugin marketplace update` die Änderung nicht. Ändert sich
+hochzählen, committen, pushen. Ohne neue Version bringt `/plugin update` die Änderung nicht. Ändert sich
 `assets/bibliothek.html`, danach im Chat „Rezeptbibliothek aktualisieren“.
