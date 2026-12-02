@@ -8,24 +8,23 @@ Claude-Konto, das du auch am Handy öffnest.
 ## Was du brauchst
 
 - Claude Code (Terminal) oder die Claude-Desktop-App mit dem Code-Tab
-- Ein GitHub-Konto mit Lesezugriff auf dieses Repo
-- Eine Git-Anmeldung auf deinem Rechner, einmal im Terminal:
-
-  ```bash
-  gh auth login
-  gh auth setup-git
-  ```
+- Einen Mac mit Chrome oder Edge (daraus entsteht das PDF der Karte); `git` und `python3` müssen laufen – fehlen sie,
+  bietet macOS beim ersten Aufruf die Befehlszeilenwerkzeuge an
+- Kein GitHub-Konto: Das Repo ist öffentlich
 
 ## Installation
 
-In Claude Code eingeben:
+In Claude Code die beiden Befehle nacheinander eingeben, jeden einzeln mit Eingabetaste:
 
 ```
 /plugin marketplace add ghartwig/rezeptbibliothek
+```
+
+```
 /plugin install rezeptbibliothek@rezeptbibliothek
 ```
 
-Danach eine neue Sitzung starten. Im Code-Tab der Desktop-App stehen die in Claude Code installierten Plugins ebenfalls
+Der erste meldet die Quelle an, der zweite installiert das Plugin daraus. Danach eine neue Sitzung starten. Im Code-Tab der Desktop-App stehen die in Claude Code installierten Plugins ebenfalls
 bereit.
 
 ## Bibliothek einrichten
